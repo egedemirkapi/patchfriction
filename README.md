@@ -62,8 +62,8 @@ and from 50 % to 6 % (disc) in Coulomb theory. In MuJoCo:
 square's supported half width goes from `a` to `0.57 a`).
 
 **What did not work:** keeping the corners and adding points near the centre.
-On paper it halves the twist error and keeps the support. In MuJoCo it changes
-nothing: as the corners start to slide, the soft friction cone pushes the body
+In theory it cuts the worst error to 13 % and keeps the support. In MuJoCo the
+twist torque does not go down at all: as the corners start to slide, the soft friction cone pushes the body
 up by microns and the sliding corners take the weight off the sticking centre
 points (their share falls from 50 % to under 5 %, see `tests/test_rig.py`).
 
