@@ -1,0 +1,14 @@
+[project]
+name = "patchfriction"
+version = "0.1.0"
+description = "How much friction torque does a MuJoCo contact patch really hold?"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["mujoco>=3.2", "numpy", "scipy"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
