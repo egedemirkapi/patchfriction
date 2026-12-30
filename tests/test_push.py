@@ -75,14 +75,29 @@ def test_supported_loads_balance():
     assert (load > 0).all()
 
 
-@pytest.mark.xfail((3, 7) <= tuple(map(int, mujoco.__version__.split(".")[:2])) < (4, 0),
-                   reason="MuJoCo 3.7-3.10 gives this mesh two contacts and it creeps",
-                   strict=True)
-def test_mujoco_puts_the_flat_block_on_its_three_corners():
+def real_push():
     path = Path(__file__).parents[1] / "experiments" / "real_push.py"
     spec = importlib.util.spec_from_file_location("real_push", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def test_fit_finds_the_corner_share_that_made_the_pushes():
+    module = real_push()
+    true = module.blend(0.3)
+    twists = np.random.default_rng(1).normal(size=(8, 3)) * [1, 1, 10]
+    measured = [(t, push.predict(true, t)) for t in twists]
+    share, (low, high) = module.fit_share(measured, np.linspace(0, 1, 11), draws=50)
+    assert share == pytest.approx(0.3)
+    assert low == pytest.approx(0.3) and high == pytest.approx(0.3)
+
+
+@pytest.mark.xfail((3, 7) <= tuple(map(int, mujoco.__version__.split(".")[:2])) < (4, 0),
+                   reason="MuJoCo 3.7-3.10 gives this mesh two contacts and it creeps",
+                   strict=True)
+def test_mujoco_puts_the_flat_block_on_its_three_corners():
+    module = real_push()
     contacts = module.mujoco_contacts()
     assert len(contacts) == 3
     assert contacts[:, 2] == pytest.approx(1.518 * 9.81 / 3, rel=1e-3)

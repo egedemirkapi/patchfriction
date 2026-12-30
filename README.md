@@ -375,8 +375,16 @@ For scale, the screws with their known loads score 5 to 11 (twist) and 7 to 20
   (hardboard) and 9 (plywood) above even pressure.
 - **On twist it depends on the surface.** The corners are 3 degrees worse than
   even pressure on hardboard and 3 degrees *better* on plywood.
-- **In between fits best.** The 25 % share is fitted (out of 0, 25, 50, 75 and
-  100 %), but each surface picks the same share, so it also predicts the other.
+- **In between fits best, and it predicts data it was not fitted to.** The share
+  is fitted on one surface (0 to 100 % in steps of 1) and scored on the other:
+
+  | fitted on | share (95 % range) | scored on | twist / wrench | even / corners there |
+  | --- | --- | --- | --- | --- |
+  | hardboard | 20 % (16 to 24) | plywood | 8.3 / 9.2 | 16.1 / 13.5 and 12.3 / 22.7 |
+  | plywood | 34 % (23 to 41) | hardboard | 7.5 / 7.6 | 11.1 / 10.2 and 15.4 / 30.4 |
+
+- **The share is not one fixed number.** The two surfaces give different values
+  and their ranges barely overlap. The table above uses 25 % for both.
 - **So the inset points of this repo aim at the wrong target here:** they copy
   even pressure, and do no better than it on this block.
 
@@ -387,7 +395,7 @@ authors fitted limit surfaces to these logs; I did not find a comparison of
 corner contacts with even pressure on them.
 
 ```
-python experiments/real_push.py  # downloads about 30 MB from the authors, 2 minutes
+python experiments/real_push.py  # downloads about 30 MB from the authors, 5 minutes
 ```
 
 ## Replaying whole pushes, in MuJoCo too

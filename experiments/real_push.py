@@ -1,6 +1,6 @@
 """Which contact model predicts real pushes of a flat block?
 
-Run: python experiments/real_push.py [cache_dir]   (about 30 MB, 2 minutes)
+Run: python experiments/real_push.py [cache_dir]   (about 30 MB, 5 minutes)
 
 Downloads the robot logs of Zhou, Paolini, Bagnell and Mason (ICRA 2016) from
 their repository at a fixed commit. The logs are not copied into this repository.
@@ -91,6 +91,24 @@ def errors(contact, measured):
                       push.angle(w, push.predict(contact, t))) for t, w in measured])
 
 
+def fit_share(measured, shares=None, draws=1000):
+    """The corner share with the smallest error on these pushes.
+
+    The score is the mean of the median twist and median wrench error. Also
+    returns the 95 % range of the share when the pushes are resampled.
+    """
+    shares = np.linspace(0, 1, 101) if shares is None else shares
+    err = np.array([errors(blend(s), measured) for s in shares])  # share, push, 2
+
+    def best(rows):
+        return shares[np.median(err[:, rows], axis=1).mean(axis=1).argmin()]
+
+    rng = np.random.default_rng(0)
+    n = len(measured)
+    resampled = [best(rng.integers(0, n, n)) for _ in range(draws)]
+    return best(np.arange(n)), np.percentile(resampled, [2.5, 97.5])
+
+
 def main():
     cache = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/patchfriction-push")
     print("MuJoCo", mujoco.__version__, "contacts (x, y, normal N):")
@@ -101,6 +119,7 @@ def main():
               f"3 points inset to {k:.2f}": limit.points(push.TRIANGLE * k),
               **{f"even + {s:.0%} at corners (fitted)": blend(s) for s in (0.25, 0.5, 0.75)}}
     rng = np.random.default_rng(0)
+    patch = {}
     print("\nMedian error over the pushes, degrees: twist / wrench direction")
     for name, (feet, *logs) in SETS.items():
         for (surface, prefix), log in zip(SURFACES, logs):
@@ -116,12 +135,20 @@ def main():
                 t, w = np.median(e, axis=0)
                 print(f"  {key:34s} {t:5.1f} / {w:5.1f}")
             if not feet:
+                patch[surface] = measured
                 diff = err["3 corners (MuJoCo)"] - err["even pressure"]
                 for j, label in enumerate(("twist", "wrench")):
                     means = rng.choice(diff[:, j], (5000, len(diff))).mean(axis=1)
                     low, high = np.percentile(means, [2.5, 97.5])
                     print(f"  corners minus even, mean {label} error: {diff[:, j].mean():+.1f} "
                           f"(95 % bootstrap {low:+.1f} to {high:+.1f})")
+
+    print("\nCorner share fitted on one surface, scored on the other")
+    for (fitted, _), (scored, _) in (SURFACES, SURFACES[::-1]):
+        share, (low, high) = fit_share(patch[fitted])
+        t, w = np.median(errors(blend(share), patch[scored]), axis=0)
+        print(f"  {fitted} gives {share:.0%} (95 % {low:.0%} to {high:.0%}); "
+              f"on {scored}: {t:.1f} / {w:.1f}")
 
 
 if __name__ == "__main__":
