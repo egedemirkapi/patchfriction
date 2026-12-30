@@ -396,11 +396,11 @@ about 11 mm in a push; turning counts with a 71 mm lever arm.
   behind. A 1 ms time constant on the pusher brings it to 0.03 mm. If a pusher
   or finger is driven hard in your model, check how deep it sinks.
 
-The options in the last row were picked by trying them on these logs, mainly on
-the screws; they are not a general recommendation. The pusher is forced along its
-path, which a real actuator in a model would not be. The 25 % share was fitted
-on the same logs (by the instant test). The centre of mass is put in the floor
-plane, so no load moves between supports while pushing.
+The options in the last row were picked by trying them on these same logs, both
+screws and flat block; they are not a general recommendation. The pusher is
+forced along its path, which a real actuator in a model would not be. The 25 %
+share was fitted on the same logs (by the instant test). The centre of mass is
+put in the floor plane, so no load moves between supports while pushing.
 
 ```
 python experiments/replay.py  # about 15 minutes on 3 cores
