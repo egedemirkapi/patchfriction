@@ -5,62 +5,104 @@ How much friction torque does a flat contact really hold in MuJoCo?
 A flat face pressed on a flat floor resists sliding and twisting over its whole
 area. MuJoCo represents it by a few points on the rim (4 box corners, 3 points
 around a cylinder). Pushing comes out right. Twisting does not: **a square face
-holds 1.86 times the torque of a uniformly pressed square (elliptic cone; 1.71
-with the default pyramidal cone), a disc 1.51 times (1.35 pyramidal).**
+holds 1.87 times the torque of a uniformly pressed square (elliptic cone; 1.71
+with the default pyramidal cone), a disc 1.53 times (1.36 pyramidal).**
+
+**A fix that leaves your geom alone:** add 4 small spheres that reach 0.2 mm
+below the face. Twist torque comes close to the uniform patch and the object
+tips over almost as late as before ([details](#repair-keep-the-geom-add-feet)).
 
 This repo has:
 
 - the exact Coulomb limit surface of a patch or of a set of points (`limit.py`),
 - a breakaway test that measures what MuJoCo actually holds (`rig.py`),
-- replacement contact points that bring the error down (`layout.py`),
+- contact points that bring the error down (`layout.py`, `rig.footed`),
 - a two-pad pinch grasp that holds an object off centre (`pinch.py`).
 
 ## Results
 
 Load held without sliding, divided by `mu * m * g` (times the half side or
 radius for torques). `beta` = 0 is a push, 90 a twist, 45 an equal mix.
-MuJoCo 4.2.0; 3.8.1 agrees except for the cylinder's flat geom (twist 0.97
-elliptic, mixed 0.86).
+MuJoCo 4.2.0; 3.8.1 agrees within 0.02, except 0.03 for the elliptic cylinder
+at 45.
 
 | face | beta | uniform patch | Coulomb at MuJoCo's points | MuJoCo pyramidal | MuJoCo elliptic |
 | --- | --- | --- | --- | --- | --- |
 | box | 0 | 1.000 | 1.000 | 1.021 | 1.021 |
-| box | 45 | 0.813 | 1.074 | 0.926 | 1.074 |
-| box | 90 | 0.765 | 1.414 | 1.305 | 1.424 |
-| cylinder | 0 | 1.000 | 1.000 | 1.020 | 1.018 |
-| cylinder | 45 | 0.744 | 0.875 | 0.785 | 0.906 |
-| cylinder | 90 | 0.667 | 1.000 | 0.902 | 1.008 |
+| box | 45 | 0.813 | 1.074 | 0.939 | 1.080 |
+| box | 90 | 0.765 | 1.414 | 1.307 | 1.434 |
+| cylinder | 0 | 1.000 | 1.000 | 1.020 | 1.023 |
+| cylinder | 45 | 0.744 | 0.875 | 0.795 | 0.887 |
+| cylinder | 90 | 0.667 | 1.000 | 0.908 | 1.020 |
 
 So with elliptic cones MuJoCo does what Coulomb friction at its contact points
 predicts (within 4 %), and the error is mostly *where the points are*.
 
-- The box twist ratio is the same (1.85 to 1.86) from 20 g to 1 kg, mu 0.2 to
-  1.0 and half side 3 to 8 cm; 1.96 for a 1 cm half side.
-- `condim=4` torsional friction only adds torque (1.95 instead of 1.42 with
+- The box twist ratio is the same (1.87) from 20 g to 1 kg, mu 0.2 to 1.0 and
+  half side 1 to 8 cm.
+- `condim=4` torsional friction only adds torque (1.97 instead of 1.43 with
   coefficient 0.02), so it cannot correct this.
 - With the pyramidal cone a push at 45 degrees to the contact frame holds only
   0.73 of `mu m g`.
-- Changing the time step, `impratio`, the run length or the sliding threshold
-  moves the box results by 4 % at most.
+- Time step 0.5 to 5 ms, `impratio=10`, a 0.5 to 3 s run and a sliding threshold
+  of 0.005 to 0.04 move the box results by 3.5 % at most.
+- **Correction:** an earlier version gave 1.96 for a 1 cm half side. That came
+  from the sliding test, which limited angular acceleration and so depended on
+  the body's inertia. It now limits the leftover torque, and the test body has
+  the inertia of a block with the face's size.
 
-## Repair: move the points
+## Repair: keep the geom, add feet
 
-Replace the flat face, for contact with the support, by 4 small spheres:
-at `+-0.57 a` for a square of half side `a`, on a circle of radius `0.70 a` for a
-disc. The worst error over all push/twist mixes drops from 85 % to 6 % (square)
-and from 50 % to 6 % (disc) in Coulomb theory. In MuJoCo:
+Add 4 small spheres that reach a little below the flat face: at `+-0.57 a` for a
+square of half side `a`, on a circle of radius `0.70 a` for a disc. At rest only
+the spheres touch, so friction acts where a pressed flat surface would have it.
+In Coulomb theory this cuts the worst error over all push/twist mixes from 85 %
+to 6 % (square) and from 50 % to 6 % (disc).
+When the body starts to tip, the face of the original geom catches it.
 
-| face | layout | twist pyr / ell | mixed pyr / ell |
+```xml
+<!-- 6 cm box, 4 cm tall, mu 0.5: feet reaching 0.2 mm below its bottom face -->
+<geom type="box" size="0.03 0.03 0.02" friction="0.5 0.005 0.0001"/>
+<geom type="sphere" size="0.001" pos=" 0.0171  0.0171 -0.0192" friction="0.5 0 0"/>
+<geom type="sphere" size="0.001" pos="-0.0171  0.0171 -0.0192" friction="0.5 0 0"/>
+<geom type="sphere" size="0.001" pos="-0.0171 -0.0171 -0.0192" friction="0.5 0 0"/>
+<geom type="sphere" size="0.001" pos=" 0.0171 -0.0171 -0.0192" friction="0.5 0 0"/>
+```
+
+Square face, `a` = 3 cm. "Tipping" is the largest sudden horizontal push that
+does not topple the body, 1 being what a face supported to its edge takes.
+
+| shape | twist pyr / ell | mixed pyr / ell | tipping pyr / ell |
 | --- | --- | --- | --- |
-| square, target | uniform patch | 0.765 | 0.813 |
-| square | flat geom | 1.305 / 1.424 | 0.926 / 1.074 |
-| square | 4 inset spheres | 0.744 / 0.814 | 0.723 / 0.822 |
-| disc, target | uniform patch | 0.667 | 0.744 |
-| disc | flat geom | 0.902 / 1.008 | 0.785 / 0.906 |
-| disc | 4 inset spheres | 0.693 / 0.709 | 0.646 / 0.760 |
+| uniform patch (target) | 0.765 | 0.813 | 1 |
+| flat geom | 1.307 / 1.434 | 0.939 / 1.080 | 1.00 / 1.00 |
+| 4 inset spheres alone | 0.744 / 0.824 | 0.717 / 0.826 | 0.57 / 0.57 |
+| **flat geom on 0.2 mm feet** | 0.744 / 0.824 | 0.723 / 0.828 | 0.96 / 0.98 |
+| flat geom on 0.5 mm feet | 0.744 / 0.824 | 0.717 / 0.822 | 0.90 / 0.93 |
 
-**The price:** the support polygon shrinks, so the body tips more easily (the
-square's supported half width goes from `a` to `0.57 a`).
+For a disc on 0.2 mm feet, twist is 0.697 / 0.721 (target 0.667, flat geom
+0.908 / 1.020) and mixed 0.650 / 0.762 (target 0.744): **with pyramidal cones
+the mixed load comes out 13 % low**, where the flat geom was 7 % high.
+
+**How deep must the feet reach?** Deeper than they sink at rest. That depth
+depends on `solref`, not on mass: 27, 108 and 367 um for time constants of 0.01,
+0.02 (default) and 0.04 s. At the default, a 100 um gap still gives twist 0.803 /
+0.906 and 20 um gives 1.119 / 1.240; 200 um is enough. About twice the sinking
+depth works; `rig.rest_depth` reads it from a settled model.
+
+**Limits of the feet**
+
+- Pressed down with an extra half of its weight, the body stays within 2 % of
+  the values above. At one weight or more the face touches and the torque climbs
+  back (elliptic twist 1.088 at five weights).
+- The body can rock before the face catches it: up to 1.8 degrees (elliptic) or
+  3.2 (pyramidal) at 0.9 of the tipping push.
+- Not for gripper pads: under 2 to 5 N of grip, 20 g pads sink 0.8 to 1.5 mm, so
+  the gap would have to be several times larger.
+- Small faces tip earlier: with `a` = 1 cm, 0.95 (elliptic) and 0.89
+  (pyramidal). Twist stays at 0.824 / 0.736.
+- Tested with a flat floor and pushes along one face axis, not diagonal ones.
+  The centre of mass is in the floor plane.
 
 **What did not work:** keeping the corners and adding points near the centre.
 In theory it cuts the worst error to 13 % and keeps the support. In MuJoCo the
@@ -120,13 +162,18 @@ from patchfriction import layout, rig
 
 geoms = rig.feet(layout.corners(0.57 * 0.03))  # MJCF for a 6 cm square face
 model = rig.build(geoms, cone="elliptic")
-rig.breakaway(model, beta=3.14159 / 2, length=0.03)  # about 0.81
+rig.breakaway(model, beta=3.14159 / 2, length=0.03)  # about 0.82
+
+xy = layout.corners(0.57 * 0.03)
+geoms, height = rig.footed("box", 0.03, xy, gap=2e-4)  # the box, on feet
+model = rig.build(geoms, height=height, cone="elliptic")
 ```
 
 ```
 pip install -e . pytest
 pytest                      # reference checks and the main claims
 python experiments/run.py   # flat-floor numbers, about 5 minutes
+python experiments/feet.py  # feet numbers, about a minute
 python experiments/pinch.py # pinch numbers, about 20 seconds
 ```
 
@@ -142,6 +189,9 @@ python experiments/pinch.py # pinch numbers, about 20 seconds
 - The pinch uses light pads (20 g); at grips much above 10 N the default contacts
   become so soft that the grasp fails, which was not studied.
 - The layouts assume equal loads on the spheres.
+- With pyramidal cones, an 8 cm half side and a body whose mass sits close to its
+  axis, the breakaway test read a twist of 1.11 instead of 1.31. Likely jitter
+  in the test; not studied.
 
 ## Related
 
@@ -149,5 +199,6 @@ The limit surface is classical (Goyal, Ruina and Papadopoulos 1991; Howe and
 Cutkosky 1996). Drake's hydroelastic contact integrates friction over a patch
 instead of using rim points. MuJoCo's documentation describes torsional friction
 as a model of patch size. I did not find a published measurement of the error of
-MuJoCo's multi-point patches, which is what this adds. Contact creep and
-the use of `impratio` and `noslip_iterations` against it are well known.
+MuJoCo's multi-point patches, or this use of slightly protruding feet, which
+is what this adds. Putting spheres under a robot's foot is common. Contact creep
+and the use of `impratio` and `noslip_iterations` against it are well known.
