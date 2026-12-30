@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 500" width="720" height="500" font-family="Helvetica, Arial, sans-serif">
+<rect width="720" height="500" fill="#fcfcfb"/>
+<text x="20" y="30" font-size="18" fill="#0b0b0b" text-anchor="start" font-weight="600">Twisting a flat box on a flat floor in MuJoCo</text>
+<text x="20" y="50" font-size="13" fill="#52514e" text-anchor="start">Simulation only. MuJoCo 4.2.0, 6 cm square face, top view: where friction acts</text>
+<text x="150" y="81" font-size="13" fill="#0b0b0b" text-anchor="middle">evenly pressed face (reference)</text>
+<rect x="105" y="95" width="90" height="90" fill="#2a78d6" fill-opacity="0.35" stroke="#52514e" stroke-width="1.5"/>
+<text x="360" y="81" font-size="13" fill="#0b0b0b" text-anchor="middle">MuJoCo box: 4 corners</text>
+<rect x="315" y="95" width="90" height="90" fill="none" fill-opacity="0.35" stroke="#52514e" stroke-width="1.5"/>
+<circle cx="405.0" cy="95.0" r="7" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="315.0" cy="95.0" r="7" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="315.0" cy="185.0" r="7" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="405.0" cy="185.0" r="7" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="570" y="81" font-size="13" fill="#0b0b0b" text-anchor="middle">box with 4 small feet</text>
+<rect x="525" y="95" width="90" height="90" fill="none" fill-opacity="0.35" stroke="#52514e" stroke-width="1.5"/>
+<circle cx="595.6" cy="114.3" r="7" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="544.4" cy="114.3" r="7" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="544.4" cy="165.7" r="7" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="595.6" cy="165.7" r="7" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="20" y="236" font-size="14" fill="#0b0b0b" text-anchor="start" font-weight="600">Torque needed to start turning, as a multiple of the evenly pressed face</text>
+<text x="200" y="279" font-size="13" fill="#0b0b0b" text-anchor="end">box as it is, pyramidal</text>
+<path d="M210 262h371.7a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-371.7z" fill="#2a78d6"/>
+<text x="593.7" y="279" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="600">1.71x</text>
+<text x="200" y="319" font-size="13" fill="#0b0b0b" text-anchor="end">box as it is, elliptic</text>
+<path d="M210 302h407.6a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-407.6z" fill="#2a78d6"/>
+<text x="629.6" y="319" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="600">1.87x</text>
+<text x="200" y="375" font-size="13" fill="#0b0b0b" text-anchor="end">box with 4 feet, pyramidal</text>
+<path d="M210 358h209.9a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-209.9z" fill="#2a78d6"/>
+<text x="438.0" y="375" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="600">0.97x</text>
+<text x="200" y="415" font-size="13" fill="#0b0b0b" text-anchor="end">box with 4 feet, elliptic</text>
+<path d="M210 398h232.4a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-232.4z" fill="#2a78d6"/>
+<text x="454.4" y="415" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="600">1.07x</text>
+<line x1="210" y1="254" x2="210" y2="438" stroke="#52514e"/>
+<line x1="430" y1="254" x2="430" y2="438" stroke="#0b0b0b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="430" y="456" font-size="13" fill="#0b0b0b" text-anchor="middle">1x = evenly pressed face</text>
+<text x="20" y="488" font-size="12" fill="#52514e" text-anchor="start">pyramidal and elliptic are MuJoCo's two friction cone settings. Real faces are not exactly evenly pressed.</text>
+</svg>

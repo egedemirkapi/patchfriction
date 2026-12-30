@@ -12,6 +12,8 @@ with the default pyramidal cone), a disc 1.53 times (1.33 pyramidal).**
 below the face. Twist torque comes close to the uniform patch and the object
 tips over almost as late as before ([details](#repair-keep-the-geom-add-feet)).
 
+Short version with one picture (simulation only): [WRITEUP.md](WRITEUP.md).
+
 This repo has:
 
 - the exact Coulomb limit surface of a patch or of a set of points (`limit.py`),
