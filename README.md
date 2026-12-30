@@ -19,7 +19,8 @@ This repo has:
 - contact points that bring the error down (`layout.py`, `rig.footed`),
 - a two-pad pinch grasp that holds an object off centre (`pinch.py`),
 - the twist torque held by [Menagerie grippers](#real-gripper-models-mujoco-menagerie) (`gripper.py`),
-- a check against [real pushes of a flat block](#against-real-pushes) (`push.py`).
+- a check against [real pushes of a flat block](#against-real-pushes) (`push.py`),
+- [whole real pushes replayed](#replaying-whole-pushes-in-mujoco-too) in MuJoCo (`replay.py`).
 
 On real robot data, a flat block behaved neither like its corner points (where
 MuJoCo puts its contacts) nor quite like even pressure, but in between.
@@ -323,7 +324,8 @@ Each push gives how the object moved and what force and moment moved it. A
 contact model predicts one from the other with no friction coefficient. The
 screws are the control, because statics fixes their loads. MuJoCo 4.2.0 puts the
 flat block on exactly its three corners, a third of the weight on each. The
-"3 corners" row is Coulomb friction at those points, not a MuJoCo run; above,
+"3 corners" row is Coulomb friction at those points (MuJoCo itself is run
+[below](#replaying-whole-pushes-in-mujoco-too)); above,
 MuJoCo with elliptic cones stays within 5 % of that for a box and a cylinder.
 MuJoCo 3.7.0 to 3.10.0 are worse still: the block gets only two contacts and
 creeps about 4 cm in 4 s with nothing pushing it (fixed in 4.0.0).
@@ -357,6 +359,51 @@ corner contacts with even pressure on them.
 
 ```
 python experiments/real_push.py  # downloads about 30 MB from the authors, 2 minutes
+```
+
+## Replaying whole pushes, in MuJoCo too
+
+The table above tests one instant of each push. Here each push is simulated from
+start to end: the pusher follows its recorded path and the error is how far the
+block ends from where the real one did (`replay.py`). Two simulators are used:
+the textbook slow-push model (rigid contacts, Coulomb friction) and MuJoCo
+4.2.0 with the block on small spheres at the chosen points. The pusher's friction
+is not in the data, so it is chosen per surface and simulator on the screws and
+then used unchanged on the flat block.
+
+Median error of the final pose in mm, **hardboard / plywood**. The block moved
+about 11 mm in a push; turning counts with a 71 mm lever arm.
+
+| simulator | screws (control) | 3 corners | 3 inset points | even pressure | 25 % at corners |
+| --- | --- | --- | --- | --- | --- |
+| ideal slow push | 1.29 / 1.48 | 2.76 / 1.88 | 1.69 / 1.71 | 2.19 / 2.23 | **1.06 / 1.43** |
+| MuJoCo default options | 2.69 / 2.97 | 3.85 / 3.73 | 2.84 / 3.30 | 4.94 / 5.37 | 4.26 / 5.21 |
+| MuJoCo elliptic, `impratio=10` | 6.22 / 6.90 | 7.32 / 8.00 | 6.16 / 7.18 | 6.19 / 7.35 | 6.57 / 7.52 |
+| MuJoCo elliptic, `impratio=10`, noslip 20, stiff pusher, 0.5 ms | 1.74 / 1.85 | 3.19 / 2.61 | 1.95 / 1.92 | 2.45 / 2.55 | **1.79 / 1.83** |
+
+- **The whole push agrees with the instant test:** in the ideal model, a quarter
+  of the weight at the corners ends closest to the real block, about as close as
+  the screws with their known loads.
+- **With default options MuJoCo hides this.** Contact points that are better in
+  theory (even pressure, 25 % at corners: many spheres) end *further* from the
+  real block than 3 corners.
+- **With tight options the ranking comes back:** 25 % at corners beats 3 corners
+  by 1.0 mm on average on hardboard (95 % bootstrap 0.7 to 1.4) and 0.35 mm on
+  plywood (-0.04 to 0.71, so not clear there). 3 inset points do nearly as well.
+- **Elliptic cones alone made it much worse.** With the same default `solref`,
+  the driven pusher sank about 7 mm into the block with elliptic cones against
+  0.5 mm with the default pyramidal ones (one screw set), so the block lags
+  behind. A 1 ms time constant on the pusher brings it to 0.03 mm. If a pusher
+  or finger is driven hard in your model, check how deep it sinks.
+
+The options in the last row were picked by trying them on these logs, mainly on
+the screws; they are not a general recommendation. The pusher is forced along its
+path, which a real actuator in a model would not be. The 25 % share was fitted
+on the same logs (by the instant test). The centre of mass is put in the floor
+plane, so no load moves between supports while pushing.
+
+```
+python experiments/replay.py  # about 15 minutes on 3 cores
 ```
 
 ## Use
