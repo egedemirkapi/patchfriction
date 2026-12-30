@@ -218,7 +218,8 @@ MuJoCo 4.2.0, Menagerie `22a770d`, spin limit 2 rad/s:
 
 The two Coulomb columns use MuJoCo's contact points with an elliptic cone: once
 with the normal force of each point at rest, once with the forces it has at
-99 % of breakaway.
+99 % of breakaway. A pyramidal cone (Panda) holds less than an elliptic one in
+some directions.
 
 - **The same friction force holds very different torques**: from 5.2 mm
   (low-cost arm) to 14.6 mm (2F-85 v4) among the grippers squeezing with 10 N.
