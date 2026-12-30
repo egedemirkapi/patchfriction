@@ -40,3 +40,11 @@ def test_sliding_corners_take_load_from_sticking_centre():
     for _ in range(500):
         mujoco.mj_step(model, data)
     assert central_share() < 0.05
+
+
+@pytest.mark.parametrize("half", [0.01, 0.08])
+def test_held_torque_does_not_depend_on_face_size(half):
+    """A threshold on the angular acceleration, or a body whose inertia does not
+    grow with its face, gives a size dependence that is not friction."""
+    model = rig.build(rig.face("box", half), half=half)
+    assert rig.breakaway(model, np.pi / 2, half) == pytest.approx(1.30, rel=0.02)

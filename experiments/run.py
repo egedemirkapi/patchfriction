@@ -1,4 +1,4 @@
-"""Reproduce every number in the README: python experiments/run.py"""
+"""Reproduce the flat-floor numbers in the README: python experiments/run.py"""
 
 import pathlib
 import sys
@@ -25,7 +25,7 @@ def header(*cells):
 
 
 def sim(geoms, cone, beta, heading=0.0, half=A, **kwargs):
-    m = rig.build(geoms, cone=cone, **kwargs)
+    m = rig.build(geoms, cone=cone, half=half, **kwargs)
     return rig.breakaway(m, beta, half, heading=heading)
 
 
@@ -58,6 +58,22 @@ def main():
         held = sim(rig.face("box", half, mu=mu), "elliptic", np.pi / 2,
                    half=half, mass=mass, mu=mu)
         row(half, mass, mu, f"{held / limit.capacity(limit.rectangle(half, half, 200), np.pi / 2, half):.2f}")
+
+    print("\nSettings, box face: largest change in any of push, mixed, twist and either cone.")
+    header("change", "largest change")
+    base = None
+    for name, model_kw, test_kw in (
+            ("none", {}, {}), ("time step 0.5 ms", {"timestep": 0.0005}, {}),
+            ("time step 5 ms", {"timestep": 0.005}, {}), ("impratio=10", {"impratio": 10}, {}),
+            ("run 0.5 s", {}, {"duration": 0.5}), ("run 3 s", {}, {"duration": 3.0}),
+            ("threshold 0.005", {}, {"threshold": 0.005}),
+            ("threshold 0.04", {}, {"threshold": 0.04})):
+        out = []
+        for cone in ("pyramidal", "elliptic"):
+            m = rig.build(rig.face("box", A), cone=cone, **model_kw)
+            out += [rig.breakaway(m, beta, A, **test_kw) for beta in BETAS]
+        base = base or out
+        row(name, f"{max(abs(v / b - 1) for v, b in zip(out, base)):.1%}")
 
     layouts = {
         "box": [

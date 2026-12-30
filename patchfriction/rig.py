@@ -16,7 +16,7 @@ XML = """
     <geom name="floor" type="plane" size="1 1 .1" friction="{mu} 0 0" condim="1"/>
     <body name="object" pos="0 0 {height}">
       <freejoint/>
-      <inertial pos="0 0 -{height}" mass="{mass}" diaginertia="{i} {i} {i}"/>
+      <inertial pos="0 0 -{height}" mass="{mass}" diaginertia="{ixy} {ixy} {iz}"/>
       {geoms}
     </body>
   </worldbody>
@@ -38,11 +38,28 @@ def feet(xy, half_height=0.02, ball=0.001, mu=0.5):
         f'condim="3" friction="{mu} 0 0"/>' for x, y in np.asarray(xy))
 
 
+def footed(kind, radius, xy, gap, half_height=0.02, mu=0.5):
+    """The flat geom of ``face``, unchanged, standing on small spheres at ``xy``.
+
+    The spheres reach ``gap`` below the flat face. At rest only they touch if
+    ``gap`` is larger than the depth they sink (see ``rest_depth``); the face
+    touches when the body tilts or is pressed down. Returns ``(geoms, height)``
+    for ``build``: the centre of mass stays in the floor plane.
+    """
+    height = half_height + gap
+    return face(kind, radius, half_height, mu) + "\n" + feet(xy, height, mu=mu), height
+
+
 def build(geoms, height=0.02, mu=0.5, mass=0.1, cone="pyramidal", impratio=1,
-          timestep=0.002, asset=""):
+          timestep=0.002, asset="", half=0.03):
+    """A free body made of ``geoms`` on a floor.
+
+    It has the inertia of a solid block of half sides ``(half, half, height)``,
+    so set ``half`` to the half side or radius of the face.
+    """
     xml = XML.format(geoms=geoms, height=height, mu=mu, mass=mass, cone=cone,
-                     i=mass * height**2, impratio=impratio, timestep=timestep,
-                     asset=asset)
+                     ixy=mass * (half**2 + height**2) / 3, iz=2 * mass * half**2 / 3,
+                     impratio=impratio, timestep=timestep, asset=asset)
     return mujoco.MjModel.from_xml_string(xml)
 
 
@@ -60,11 +77,38 @@ def contact_xy(model, data):
                      for k in range(data.ncon)])
 
 
+def rest_depth(model, data):
+    """Deepest penetration among the contacts of a settled body, in metres."""
+    return max(-data.contact[k].dist for k in range(data.ncon))
+
+
+def max_tilt(model, rest, push, arm, duration=3.0, stop=10.0):
+    """Largest tilt (degrees) under a sudden horizontal force along x.
+
+    ``push`` is the force in newtons, applied ``arm`` metres above the floor.
+    Stops early once the tilt passes ``stop`` degrees, taken as toppling over.
+    """
+    d = mujoco.MjData(model)
+    d.qpos[:], d.qvel[:], d.qacc_warmstart[:] = rest.qpos, rest.qvel, rest.qacc_warmstart
+    body, top = 1, 0.0
+    mujoco.mj_forward(model, d)
+    for _ in range(round(duration / model.opt.timestep)):
+        d.xfrc_applied[body] = [push, 0, 0, 0, push * (arm - d.xipos[body][2]), 0]
+        mujoco.mj_step(model, d)
+        upright = d.xmat[body][8]  # z component of the body's z axis
+        top = max(top, np.degrees(np.arccos(min(1.0, upright))))
+        if top > stop:
+            break
+    return top
+
+
 def slides(model, rest, load, length, duration=1.0, threshold=0.02):
     """True if the body keeps accelerating under ``load`` = (fx, fy, tau).
 
     Soft contacts creep under any load, at a constant speed. Sliding is taken to
-    be an acceleration above ``threshold`` * mu * g over the second half.
+    be a leftover force or torque / ``length``, over the second half, above
+    ``threshold`` * mu * m * g. A limit on the angular acceleration instead would
+    depend on the body's rotational inertia.
     """
     d = mujoco.MjData(model)
     d.qpos[:], d.qvel[:], d.qacc_warmstart[:] = rest.qpos, rest.qvel, rest.qacc_warmstart
@@ -73,13 +117,14 @@ def slides(model, rest, load, length, duration=1.0, threshold=0.02):
     mu = model.geom_friction[0, 0]
     g = -model.opt.gravity[2]
     half = round(duration / model.opt.timestep / 2)
+    spin = model.body_inertia[body, 2] / (model.body_mass[body] * length)
     speeds = []
     for _ in range(2):
         for _ in range(half):
             mujoco.mj_step(model, d)
             if np.hypot(*d.qvel[:2]) + length * abs(d.qvel[5]) > 0.5:
                 return True
-        speeds.append(np.array([d.qvel[0], d.qvel[1], length * d.qvel[5]]))
+        speeds.append(np.array([d.qvel[0], d.qvel[1], spin * d.qvel[5]]))
     accel = np.linalg.norm(speeds[1] - speeds[0]) / (half * model.opt.timestep)
     return accel > threshold * mu * g
 

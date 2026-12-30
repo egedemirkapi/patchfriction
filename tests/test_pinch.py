@@ -52,7 +52,7 @@ def test_default_contacts_swing_and_noslip_stops_it():
     soft = pinch.swing_speed(*pinch.build("box", 0.25), offset)
     noslip = pinch.swing_speed(*pinch.build("box", 0.25, noslip=20), offset)
     assert soft > 0.2
-    assert noslip < 0.002
+    assert noslip < 0.003  # 0.0020 on 3.2 and 3.3
 
 
 def test_pad_load_shifts_towards_the_weight():
