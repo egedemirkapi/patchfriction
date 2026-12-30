@@ -45,8 +45,8 @@ MuJoCo puts its contacts) nor quite like even pressure, but in between.
 - **In a gripper**, how much twist a grip holds depends on where the model puts
   its contact points, so look at `data.contact`
   ([11 Menagerie grippers](#real-gripper-models-mujoco-menagerie)).
-- **If a feedback policy pushes the object**, this error may cost little; a
-  random contact radius in training covered every layout tried
+- **If a feedback policy pushes the object**, this error may cost little: 3 to 10
+  points of success for a corner-trained policy here
   ([policy test](#does-it-matter-for-a-trained-policy)).
 - **A held object that slowly turns or slides** below the friction limit is soft
   contact creep; `noslip_iterations` reduces it ([pinch](#in-a-gripper-how-far-off-centre-can-a-grasp-hold)).
@@ -451,7 +451,7 @@ python experiments/replay.py  # about 15 minutes on 3 cores
 
 ## Does it matter for a trained policy?
 
-For feedback pushing in this task, not much. A PPO policy that pushes a 10 cm
+For a feedback policy trained on MuJoCo's corners, not much in this pushing task. A PPO policy that pushes a 10 cm
 square block to a goal pose was trained on one set of contact points and tested
 on others. Success means within 1 cm and 5 degrees after 10 s. Each entry is the
 mean of 3 training seeds (each seed in brackets), 500 episodes each, the same
@@ -550,7 +550,7 @@ python experiments/raised.py  # raised centre of mass, about 5 minutes
 python experiments/pinch.py # pinch numbers, about 20 seconds
 python experiments/sinking.py  # sinking depths, a few seconds
 pip install torch           # only for the policy test
-python experiments/policy.py train corners 0 corners-0.pt  # about 40 minutes, one core
+python experiments/policy.py train corners 0 corners-0.pt  # 35 to 55 minutes, one core
 python experiments/policy.py eval corners-0.pt             # a few minutes
 ```
 
