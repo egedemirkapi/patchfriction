@@ -247,7 +247,7 @@ def measure(
     close, roll turns it about the pinch axis. The plate is free: the jaws start
     open, close on it over 1 s and hold for 2 s.
     """
-    closed, opened, start, centre, axis = approach(gripper, menagerie, thickness)
+    closed, opened, _, centre, axis = approach(gripper, menagerie, thickness)
     quat = _quat_from_z(axis, roll)
     if tilt:
         side = np.cross(axis, [1.0, 0, 0] if abs(axis[0]) < 0.9 else [0, 1.0, 0])
