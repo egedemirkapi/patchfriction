@@ -205,24 +205,40 @@ MuJoCo's torsional friction in models with `condim` 4 or 6. A uniformly pressed
 
 MuJoCo 4.2.0, Menagerie `22a770d`, spin limit 2 rad/s:
 
-| gripper (cone) | N per jaw | radius under load, mm | Coulomb at the contact points, mm | jaw force rise | radius on 3.8.1, mm |
-| --- | --- | --- | --- | --- | --- |
-| Robotiq 2F-85 v4 (elliptic) | 9.9 | 14.6 | 14.6 | 1.03 | 14.6 |
-| Robotiq 2F-85 (elliptic) | 9.9 | 11.1 | 11.0 | 1.04 | 11.1 |
-| Trossen WXAI (elliptic) | 1.0 | 10.8 | 10.7 | 1.06 | 10.8 |
-| Franka Panda (pyramidal) | 0.2 | 8.6 | 8.2 | 1.01 | 8.6 |
-| SO-101 (elliptic) | 10.0 | 6.2 | 6.0 | 1.46 | 6.2 |
-| Low-cost arm (elliptic) | 9.9 | 5.2 | 5.2 | 1.37 | 5.2 |
-| AgileX Piper (elliptic) | 0.1 | 23.9 | 21.0 | 1.00 | 24.9 |
-| ARX L5 (elliptic) | 0.1 | 24.5 | 20.1 | 1.00 | 25.0 |
+| gripper (cone) | N per jaw | radius under load, mm | Coulomb, loads at rest, mm | Coulomb, loads under twist, mm | jaw force rise | radius on 3.8.1, mm |
+| --- | --- | --- | --- | --- | --- | --- |
+| Robotiq 2F-85 v4 (elliptic) | 9.9 | 14.6 | 14.6 | 14.5 | 1.03 | 14.6 |
+| Robotiq 2F-85 (elliptic) | 9.9 | 11.1 | 11.0 | 11.0 | 1.04 | 11.1 |
+| Trossen WXAI (elliptic) | 1.0 | 10.8 | 10.7 | 10.7 | 1.06 | 10.8 |
+| Franka Panda (pyramidal) | 0.2 | 8.6 | 8.2 | 10.4 | 1.01 | 8.6 |
+| SO-101 (elliptic) | 10.0 | 6.2 | 6.0 | 6.2 | 1.46 | 6.2 |
+| Low-cost arm (elliptic) | 9.9 | 5.2 | 5.2 | 5.2 | 1.37 | 5.2 |
+| AgileX Piper (elliptic) | 0.1 | 23.9 | 21.0 | 23.6 | 1.00 | 24.9 |
+| ARX L5 (elliptic) | 0.1 | 24.5 | 20.1 | 24.3 | 1.00 | 25.0 |
+
+The two Coulomb columns use MuJoCo's contact points with an elliptic cone: once
+with the normal force of each point at rest, once with the forces it has at
+99 % of breakaway.
 
 - **The same friction force holds very different torques**: from 5.2 mm
   (low-cost arm) to 14.6 mm (2F-85 v4) among the grippers squeezing with 10 N.
   So a grasp that does not turn in one model may turn in another.
 - **With elliptic cones the contact points explain it**: on 2F-85, 2F-85 v4,
   WXAI, SO-101 and the low-cost arm the radius is within 0.2 mm of Coulomb
-  friction at MuJoCo's contact points. Piper and ARX L5, measured at 0.1 N, are
-  14 to 22 % above it on this plate (more on wider ones); I have not traced why.
+  friction at MuJoCo's contact points.
+- **Twisting moves the grip to the outer points.** Piper and ARX L5, squeezing
+  with 0.1 N, hold 14 to 22 % more than Coulomb predicts from the forces at
+  rest. Under twist MuJoCo takes normal force off the inner contact points and
+  puts it on the outer ones; with those forces Coulomb is within 0.3 mm of the
+  measurement (1.3 mm on 3.8.1). On a toy with eight points per pad at 5 and
+  15 mm, a 0.2 N grip holds a radius of 15 mm instead of 10
+  (`tests/test_gripper.py`).
+
+  That normal and friction forces are coupled during sliding in MuJoCo's convex
+  contact model is known: see [Le Lidec et al., *Contact Models in
+  Robotics*](https://arxiv.org/abs/2304.06372). What I measured is what it does
+  to the torque a grip holds. A rigid body does not fix how a grip splits among
+  this many points, so I do not claim a real gripper cannot do this.
 - **Jaw force can rise under twist** (SO-101, low-cost arm). The radius
   above divides by the force at 99 % of breakaway. Divided by the force at rest
   it looks larger, and then there is no sharp limit: the plate creeps, and the
@@ -238,21 +254,24 @@ MuJoCo 4.2.0, Menagerie `22a770d`, spin limit 2 rad/s:
 
 **The plate size matters for some**
 
-Radius under load, mm, on 4.2.0, with square plates of the same mass:
+Radius under load, mm, on 4.2.0, with square plates of the same mass. In
+brackets: Coulomb with the loads under twist.
 
 | gripper | 50 mm | 80 mm | 120 mm |
 | --- | --- | --- | --- |
 | Robotiq 2F-85, 2F-85 v4, WXAI, SO-101, low-cost arm | as above | within 0.1 | within 0.1 |
-| Franka Panda | 8.6 | 8.7 | 9.0 |
-| AgileX Piper | 23.9 | 29.5 | 32.2 |
-| ARX L5 | 24.5 | 33.3 | 35.9 |
-| Trossen VX300s | 14.8 | 31.5 | 35.9 |
+| Franka Panda | 8.6 | 8.5 | 8.6 |
+| AgileX Piper | 23.9 (23.6) | 27.8 (26.3) | 30.3 (28.2) |
+| ARX L5 | 24.5 (24.3) | 32.1 (31.8) | 33.9 (33.8) |
+| Trossen VX300s | 14.8 (18.1) | 31.5 (31.6) | 35.9 (34.6) |
 | xArm7 gripper | 9.2 | 51.5 | 9.4 |
 | SO-ARM100 | 0.3 | 2.6 | 2.7 |
 
-So the Piper, ARX L5 and VX300s numbers hold for the stated plate only. A wider
-plate reaches more of a long finger, but I have not checked that this is the
-whole reason.
+So the Piper, ARX L5 and VX300s numbers hold for the stated plate only. On 4.2.0
+the wider plates agree with Coulomb under twist to within 8 %: they reach more of
+a long finger, and the load shift does the rest. On 3.8.1 the 80 mm plate does
+not agree for Piper (29.6 against 24.6) or ARX L5 (33.5 against 23.2), and I do
+not know why.
 
 **Not measured reliably**
 
@@ -272,7 +291,12 @@ whole reason.
 python experiments/menagerie.py path/to/mujoco_menagerie
 ```
 
-Correction: an earlier version put the plate where the jaws end up and closed
+Correction: an earlier version called a plate held when it was still slowly
+speeding up after 1 s, so wide plates under light grips read up to 2 mm high
+(Piper 32.2 mm at 120 mm, now 30.3). A plate that keeps speeding up now counts
+as spinning.
+
+Another correction: an earlier version put the plate where the jaws end up and closed
 them from there. A fixed jaw does not move out of the way, so on the SO-ARM100
 the plate started 4.8 mm inside a pad and was thrown out, which I reported as a
 plate that would not come to rest (4.2.0) or as 0.9 mm (3.8.1). The SO-101

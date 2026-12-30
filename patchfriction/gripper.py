@@ -22,6 +22,7 @@ from scipy.optimize import minimize
 PLATE_HALF = 0.025  # half width of the plate, m
 PLATE_MASS = 0.05
 SPIN = 2.0  # rad/s: a mean speed above this is a spin, below it soft creep
+LEFTOVER = 0.01  # share of the torque that may go into speeding the plate up
 
 
 @dataclass(frozen=True)
@@ -234,6 +235,7 @@ class Grasp:
     force: float  # normal force per jaw, N
     contacts: int
     condim: int
+    loaded_point_radius: float  # point_radius with the normal forces near breakaway, m
     others: tuple  # bodies whose other geoms overlap the plate
 
 
@@ -333,6 +335,8 @@ def measure(
         # MuJoCo resets the state after this warning, which would look like rest.
         return state.warning[mujoco.mjtWarning.mjWARN_BADQACC].number > 0
 
+    inertia = model.body_inertia[plate, 2]  # about the plate's normal
+
     def spins(torque):
         state = copy.copy(data)
         steps = int(seconds / model.opt.timestep)
@@ -343,9 +347,13 @@ def measure(
             mujoco.mj_step(model, state)
             if blew_up(state) or np.linalg.norm(state.qvel[dof + 3 : dof + 6]) > 20 * SPIN:
                 return True
-            if k >= 3 * steps // 4:
+            if k >= steps // 2:
                 speed.append(np.linalg.norm(state.qvel[dof + 3 : dof + 6]))
-        return np.mean(speed) > SPIN
+        third, fourth = np.array_split(speed, 2)
+        # Creep is steady. A plate that keeps speeding up is not held, however slow
+        # it still is; a heavy or wide plate takes long to reach SPIN.
+        leftover = inertia * (fourth.mean() - third.mean()) / (seconds / 4)
+        return fourth.mean() > SPIN or leftover > LEFTOVER * torque
 
     low, high = 0.0, 2 * theory + 1e-3
     while not spins(high):
@@ -359,7 +367,7 @@ def measure(
     # torque. Light contacts open and close from step to step, hence the mean.
     state = copy.copy(data)
     steps = int(0.5 / model.opt.timestep)
-    loaded, wrench = [], np.zeros(6)
+    loaded, limits, wrench = [], [], np.zeros(6)
     for k in range(steps):
         axis_now = state.xmat[plate].reshape(3, 3)[:, 2]
         state.xfrc_applied[plate, 3:] = 0.99 * torque * axis_now
@@ -367,13 +375,21 @@ def measure(
         if blew_up(state):
             break
         if k >= steps // 2:
-            total = 0.0
+            now = []
             for i in range(state.ncon):
                 con = state.contact[i]
                 if plate_geom in (con.geom1, con.geom2):
                     mujoco.mj_contactForce(model, state, i, wrench)
-                    total += con.friction[0] * wrench[0]
+                    if wrench[0] > 0:
+                        twist = con.friction[2] if con.dim >= 4 else 0.0
+                        now.append((*con.pos, wrench[0], con.friction[0], twist))
+            now = np.array(now).reshape(-1, 6)
+            total = float(np.sum(now[:, 3] * now[:, 4]))
             loaded.append(total)
+            if total and (k % 10 == 0 or not limits):
+                normal = state.xmat[plate].reshape(3, 3)[:, 2].copy()
+                limit = point_limit(now[:, :3], now[:, 3], now[:, 4], now[:, 5], normal)
+                limits.append((limit, total))
 
     if blew_up(state) or not sum(loaded):
         raise RuntimeError("the plate is lost just below the breakaway torque")
@@ -386,5 +402,6 @@ def measure(
         force=float(normals.sum() / 2),
         contacts=len(normals),
         condim=max(condim),
+        loaded_point_radius=float(np.divide(*np.sum(limits, axis=0))),
         others=tuple(sorted(others)),
     )

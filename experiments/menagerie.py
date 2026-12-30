@@ -129,7 +129,10 @@ def variations(g, menagerie, thickness):
 
 
 def plate_widths(menagerie):
-    """radius / rise at 2 rad/s on wider plates, which also weigh and turn the same 50 g."""
+    """radius / rise at 2 rad/s on wider plates of the same 50 g.
+
+    In brackets: Coulomb at the contact points with their normal forces at 99 %.
+    """
     halves = (0.025, 0.04, 0.06)
     print("\n| gripper | " + " | ".join(f"{2e3 * h:.0f} mm plate" for h in halves) + " |")
     print("|" + " --- |" * (len(halves) + 1))
@@ -139,7 +142,9 @@ def plate_widths(menagerie):
             patch.PLATE_HALF = half
             try:
                 r = patch.measure(g, menagerie, thickness=0.020 if "VX" in g.name else 0.008)
-                cells.append(f"{1e3 * r.radius / r.load:.1f}")
+                cells.append(
+                    f"{1e3 * r.radius / r.load:.1f} ({1e3 * r.loaded_point_radius:.1f})"
+                )
             except RuntimeError:
                 cells.append("failed")
         print(f"| {g.name} | " + " | ".join(cells) + " |", flush=True)
@@ -158,9 +163,9 @@ def main():
     print(f"MuJoCo {mujoco.__version__}, Menagerie {commit}\n")
     print(
         "| gripper | cone | condim | plate mm | N per jaw | radius mm at 1 / 2 / 5 rad/s "
-        "| force rise | radius / rise mm | same, varied | points theory mm | other parts in plate |"
+        "| force rise | radius / rise mm | same, varied | points theory mm | same, loads at 99 % mm | other parts in plate |"
     )
-    print("|" + " --- |" * 11)
+    print("|" + " --- |" * 12)
     for g in GRIPPERS:
         thickness = 0.020 if g.name == "Trossen VX300s" else 0.008
         try:
@@ -182,7 +187,7 @@ def main():
         print(
             f"| {g.name} | {cone} | {r.condim} | {1e3 * thickness:.0f} | {r.force:.1f} | {radius} "
             f"| {rise} | {fixed} | {varied} | {1e3 * r.point_radius:.1f} "
-            f"| {', '.join(r.others) or '-'} |",
+            f"| {1e3 * r.loaded_point_radius:.1f} | {', '.join(r.others) or '-'} |",
             flush=True,
         )
     plate_widths(menagerie)

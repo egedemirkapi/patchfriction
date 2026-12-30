@@ -2,6 +2,7 @@ import mujoco
 import numpy as np
 import pytest
 
+from patchfriction import gripper
 from patchfriction.gripper import Gripper, measure
 
 # gripper.py edits models with MjSpec, which older releases do not have in this form.
@@ -105,3 +106,44 @@ def test_fixed_jaw_does_not_start_inside_the_plate(tmp_path, tilt):
     assert grasp.radius / grasp.load == pytest.approx(grasp.point_radius, rel=0.05)
     if not tilt:  # tilted, the faces overlap off centre and load the corners unevenly
         assert grasp.point_radius == pytest.approx(np.sqrt(2) * A, rel=0.02)
+
+
+def two_radii(half=0.008, inner=0.005, outer=0.015):
+    """Toy pads made of small spheres: four at each of two radii."""
+
+    def spheres(name, x):
+        return "".join(
+            f'<geom name="{name}_pad{k}{int(1000 * r)}" type="sphere" size="0.003" mass="0.005" '
+            f'pos="{x} {r * np.cos(a)} {r * np.sin(a)}"/>'
+            for r in (inner, outer)
+            for k, a in enumerate(np.pi / 4 + np.arange(4) * np.pi / 2)
+        )
+
+    xml = XML.replace("CONE", "elliptic")
+    for name, x in (("left", 0.001), ("right", -0.001)):
+        box = f'<geom name="{name}_pad" type="box" size="0.002 {half} {half}" mass="0.05"/>'
+        assert box in xml
+        xml = xml.replace(box, spheres(name, x))
+    return xml
+
+
+def test_load_moves_to_the_outer_points_under_twist(tmp_path):
+    """At rest the eight points of a pad share the grip, so Coulomb gives 10 mm.
+
+    Under twist MuJoCo moves the normal force outwards, and a light grip holds
+    what it would with every point at 15 mm.
+    """
+    (tmp_path / "toy.xml").write_text(two_radii())
+    grasp = measure(TOY, tmp_path, force=0.2)
+    under_load = grasp.radius / grasp.load
+    assert grasp.point_radius == pytest.approx(0.010, rel=0.03)
+    assert grasp.loaded_point_radius == pytest.approx(0.015, rel=0.03)
+    assert under_load == pytest.approx(0.015, rel=0.03)
+
+
+def test_wide_plate_that_is_slow_to_spin_up_is_not_held(tmp_path, monkeypatch):
+    """A wider plate of the same mass turns less easily but holds no more torque."""
+    (tmp_path / "toy.xml").write_text(two_radii())
+    monkeypatch.setattr(gripper, "PLATE_HALF", 0.1)
+    grasp = measure(TOY, tmp_path, force=0.2)
+    assert grasp.radius / grasp.load == pytest.approx(0.015, rel=0.05)  # 0.0167 by speed alone
