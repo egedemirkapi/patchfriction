@@ -18,6 +18,7 @@ This repo has:
 - a breakaway test that measures what MuJoCo actually holds (`rig.py`),
 - contact points that bring the error down (`layout.py`, `rig.footed`),
 - a two-pad pinch grasp that holds an object off centre (`pinch.py`),
+- how deep a resting contact [sinks with each cone](#how-deep-a-contact-sinks) (`sinking.py`),
 - the twist torque held by [Menagerie grippers](#real-gripper-models-mujoco-menagerie) (`gripper.py`),
 - a check against [real pushes of a flat block](#against-real-pushes) (`push.py`),
 - [whole real pushes replayed](#replaying-whole-pushes-in-mujoco-too) in MuJoCo (`replay.py`).
@@ -43,6 +44,9 @@ MuJoCo puts its contacts) nor quite like even pressure, but in between.
   ([11 Menagerie grippers](#real-gripper-models-mujoco-menagerie)).
 - **A held object that slowly turns or slides** below the friction limit is soft
   contact creep; `noslip_iterations` reduces it ([pinch](#in-a-gripper-how-far-off-centre-can-a-grasp-hold)).
+- **With the default pyramidal cone, friction also sets how hard the contact is**
+  in the normal direction: about 10 times stiffer at mu 0.4 than at mu 1
+  ([sinking depth](#how-deep-a-contact-sinks)).
 - **A pusher driven along a fixed path** can sink deep into the object with
   elliptic cones; check the penetration ([replay](#replaying-whole-pushes-in-mujoco-too)).
 
@@ -431,6 +435,44 @@ put in the floor plane, so no load moves between supports while pushing.
 python experiments/replay.py  # about 15 minutes on 3 cores
 ```
 
+## How deep a contact sinks
+
+With the same `solref` and `solimp`, the two cones do not give the same normal
+contact. A body resting on a pyramidal contact behaves as if the contact were
+
+    (condim - 1) * impratio / (mu^2 * (1 + mu^2))
+
+times as stiff as the elliptic one. Elliptic depth does not depend on friction.
+With a constant impedance `d` it is `g * timeconst^2 * (1 - d)` (damping ratio 1,
+one contact point), and the pyramidal depth is that divided by the factor.
+
+Sphere, default `solref`, MuJoCo 4.2.0, depth in micrometres, elliptic / pyramidal:
+
+| mu | impratio | condim | factor | `d` = 0.9 everywhere | default `solimp` |
+| --- | --- | --- | --- | --- | --- |
+| 0.2 | 1 | 3 | 48 | 392 / 8.2 | 367 / 9.1 |
+| 0.4 | 1 | 3 | 10.8 | 392 / 36 | 367 / 41 |
+| 1.0 | 1 | 3 | 1 | 392 / 392 | 367 / 367 |
+| 1.5 | 1 | 3 | 0.27 | 392 / 1430 | 367 / 789 |
+| 0.3 | 10 | 3 | 204 | 392 / 1.9 | 367 / 2.1 |
+| 1.0 | 1 | 6 | 2.5 | 392 / 157 | 367 / 169 |
+
+- **Randomizing friction with pyramidal cones also randomizes contact
+  hardness.** `impratio` changes it too.
+- With the default `solimp` the impedance rises with depth, so the measured
+  ratio is smaller than the factor: 5.4 instead of 6.4 at mu 0.5, and 0.47
+  instead of 0.27 at mu 1.5.
+- Resting contacts only. On a box at mu 0.5, a side load of 0.3 mu m g leaves the depth unchanged; at
+  0.6 its pyramidal contact sinks 20 % less (15.3 to 12.3 um).
+- MJX 4.2.1 dev gives the same depths at mu 0.4 and 1 (sphere, `d` = 0.9). MuJoCo
+  Warp was not checked.
+
+It follows from the source. `engine_core_constraint.c` gives every pyramid edge
+`R = 2 mu^2 / impratio * R0`, chosen to match the elliptic *friction* impedance
+(a comment there notes that matching the normal would need another value), and
+the `2 (condim - 1)` edges push in parallel. I did not find the resulting depth
+stated in MuJoCo's documentation or issues.
+
 ## Use
 
 ```python
@@ -452,6 +494,7 @@ python experiments/run.py   # flat-floor numbers, about 5 minutes
 python experiments/feet.py  # feet numbers, about a minute
 python experiments/raised.py  # raised centre of mass, about 5 minutes
 python experiments/pinch.py # pinch numbers, about 20 seconds
+python experiments/sinking.py  # sinking depths, a few seconds
 ```
 
 ## Limits
