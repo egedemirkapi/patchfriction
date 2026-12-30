@@ -17,7 +17,8 @@ This repo has:
 - the exact Coulomb limit surface of a patch or of a set of points (`limit.py`),
 - a breakaway test that measures what MuJoCo actually holds (`rig.py`),
 - contact points that bring the error down (`layout.py`, `rig.footed`),
-- a two-pad pinch grasp that holds an object off centre (`pinch.py`).
+- a two-pad pinch grasp that holds an object off centre (`pinch.py`),
+- the twist torque held by [Menagerie grippers](#real-gripper-models-mujoco-menagerie) (`gripper.py`).
 
 ## Results
 
@@ -190,6 +191,68 @@ swings. `m / m_max` is the first column above, and the distance divided by the
 pad half side is what the table predicts. For 8 mm pads at 0.25 that is about
 23 mm for a uniform pad and 43 mm according to MuJoCo's corner points. This has
 not been done yet.
+
+## Real gripper models (MuJoCo Menagerie)
+
+How much twist can the grippers people simulate with hold? Each gripper closes on
+a free flat plate (8 mm thick) with its own actuator, contact and solver
+settings, at 10 N per jaw or all it has. A torque about the pinch axis is raised
+until the plate spins. **Radius under load** is that torque divided by the sum of
+`mu * normal force` at 99 % of it, so differences in friction coefficient and
+grip force are taken out. What is left is where the contact points are, plus
+MuJoCo's torsional friction in models with `condim` 4 or 6. A uniformly pressed
+16 x 16 mm square has a radius of 6.1 mm.
+
+MuJoCo 4.2.0, Menagerie `22a770d`, spin limit 2 rad/s:
+
+| gripper (cone) | N per jaw | radius under load, mm | Coulomb at the contact points, mm | jaw force rise | radius on 3.8.1, mm |
+| --- | --- | --- | --- | --- | --- |
+| Robotiq 2F-85 v4 (elliptic) | 9.9 | 14.6 | 14.6 | 1.03 | 14.6 |
+| Robotiq 2F-85 (elliptic) | 9.9 | 11.1 | 11.0 | 1.05 | 11.1 |
+| Trossen WXAI (elliptic) | 1.0 | 10.8 | 10.7 | 1.06 | 10.8 |
+| Franka Panda (pyramidal) | 0.2 | 8.6 | 8.2 | 1.01 | 7.2 |
+| SO-101 (elliptic) | 10.0 | 6.2 | 6.0 | 1.46 | 6.2 |
+| Low-cost arm (elliptic) | 10.2 | 5.2 | 5.2 | 1.36 | 5.2 |
+| xArm7 gripper (pyramidal) | 10.1 | 12.1 | 17.5 | 1.31 | 11.3 |
+| AgileX Piper (elliptic) | 0.1 | 23.9 | 21.0 | 1.00 | 24.9 |
+| ARX L5 (elliptic) | 0.1 | 24.5 | 20.1 | 1.00 | 25.0 |
+
+- **The same friction force holds very different torques**: from 5.2 mm
+  (low-cost arm) to 14.6 mm (2F-85 v4) among the grippers squeezing with 10 N.
+  So a grasp that does not turn in one model may turn in another.
+- **With elliptic cones the contact points explain it**: on 2F-85, 2F-85 v4,
+  WXAI, SO-101 and the low-cost arm the radius is within 0.2 mm of Coulomb
+  friction at MuJoCo's contact points. Piper and ARX L5, measured at 0.1 N, are
+  14 to 22 % above it; I have not traced why.
+- **Jaw force can rise under twist** (SO-101, xArm7, low-cost arm). The radius
+  above divides by the force at 99 % of breakaway. Divided by the force at rest
+  it looks larger, and then there is no sharp limit: the plate creeps, and the
+  SO-101 torque at a spin limit of 1, 2 or 5 rad/s is 7.4, 9.1 or 13.8 mm times
+  the force at rest. Under load it stays at 6.2 to 6.3 mm.
+- **A full close command is a weak grip in several models** on an 8 mm plate:
+  0.2 N per jaw (Panda), 0.1 N (Piper, ARX L5), 1 N (WXAI). These are position
+  servos, so force grows with the distance left to close.
+- Changing one thing at a time (5 N, plate rolled, thicker plate, 2 degrees of
+  tilt) keeps the radius within 0.6 mm except xArm7 (12.1 to 14.1), Piper (up to
+  25.6) and ARX L5 (up to 27.8).
+
+**Not measured reliably**
+
+- Trossen VX300s: the result moves from 11 to 23 mm with the spin limit.
+- SO-ARM100: on 4.2.0 the plate keeps turning at 0.4 rad/s with no torque
+  applied; on 3.8.1 it gives 0.4 to 2.1 mm. I have not found the cause.
+- Only the pads collide with the plate. On the low-cost arm another part of the
+  static finger would also overlap it, so the full model may differ.
+- Simulation only, flat plate only. Nothing here says which model is closest to
+  its real gripper; that needs a measurement on hardware.
+
+```
+python experiments/menagerie.py path/to/mujoco_menagerie
+```
+
+The full table with the other spin limits, for both releases, is in
+[experiments/menagerie.md](experiments/menagerie.md). `gripper.py` needs MuJoCo
+3.3 or later. I did not find a published comparison of these models.
 
 ## Use
 
