@@ -271,7 +271,7 @@ So the Piper, ARX L5 and VX300s numbers hold for the stated plate only. On 4.2.0
 the wider plates agree with Coulomb under twist to within 8 %: they reach more of
 a long finger, and the load shift does the rest. On 3.8.1 the 80 mm plate does
 not agree for Piper (29.6 against 24.6) or ARX L5 (33.5 against 23.2), and I do
-not know why.
+not know why. The VX300s on the 50 mm plate stays 18 % under it.
 
 **Not measured reliably**
 
@@ -292,7 +292,7 @@ python experiments/menagerie.py path/to/mujoco_menagerie
 ```
 
 Correction: an earlier version called a plate held when it was still slowly
-speeding up after 1 s, so wide plates under light grips read up to 2 mm high
+speeding up after 1 s, so wide plates under light grips read about 2 mm high
 (Piper 32.2 mm at 120 mm, now 30.3). A plate that keeps speeding up now counts
 as spinning.
 
