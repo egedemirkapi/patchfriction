@@ -12,7 +12,8 @@ This repo has:
 
 - the exact Coulomb limit surface of a patch or of a set of points (`limit.py`),
 - a breakaway test that measures what MuJoCo actually holds (`rig.py`),
-- replacement contact points that bring the error down (`layout.py`).
+- replacement contact points that bring the error down (`layout.py`),
+- a two-pad pinch grasp that holds an object off centre (`pinch.py`).
 
 ## Results
 
@@ -67,6 +68,51 @@ twist torque does not go down at all: as the corners start to slide, the soft fr
 up by microns and the sliding corners take the weight off the sticking centre
 points (their share falls from 50 % to under 5 %, see `tests/test_rig.py`).
 
+## In a gripper: how far off centre can a grasp hold?
+
+Two flat square pads (half side `a` = 8 mm) pinch an object whose weight acts to
+one side of the grasp. It stays only if pad friction can carry both the weight
+and its torque about the pinch axis. The largest offset held, in units of `a`,
+for different weights (as a share of `2 * mu * grip`). Held means the object does
+not speed up; the slow creep of soft contacts does not count as sliding.
+
+| weight / (2 mu grip) | uniform pad | MuJoCo elliptic | MuJoCo pyramidal | 4 inset spheres, elliptic |
+| --- | --- | --- | --- | --- |
+| 0.1 | 7.60 | 14.25 | 10.19 | 8.22 |
+| 0.25 | 2.92 | 5.56 | 4.08 | 3.19 |
+| 0.5 | 1.24 | 2.49 | 2.02 | 1.40 |
+
+**With elliptic cones MuJoCo holds 1.9 to 2.0 times the offset a uniformly
+pressed pad could (1.3 to 1.6 with pyramidal).** For round pads of radius `a` on
+4.2.0 it is 1.5 to 1.7 (elliptic).
+
+- This is not soft-contact creep: `noslip_iterations=20` and `impratio=10` give
+  the same limit (5.55 and 5.56 at 0.25).
+- Time step, grip 2 to 10 N, `mu` 0.2 to 1, pad half side 4 to 16 mm and pad
+  mass move it only between 5.47 and 5.62.
+- At 0.5, MuJoCo holds 12 % more (square) than Coulomb friction at its contact
+  points with equal loads would. The loads are not equal: they shift towards the
+  weight's side while the object creeps.
+- Below the limit, default contacts still creep: the object turns at 0.3 to
+  0.5 rad/s at *half* the uniform-pad limit. `impratio=10` cuts that about
+  tenfold, `noslip_iterations=20` to under 0.003 rad/s. Neither lowers the
+  limit.
+- Inset spheres on the pads come within 13 % of the uniform pad with elliptic
+  cones. With pyramidal cones they hold 20 to 32 % *less* than it.
+- **Round pads depend on the MuJoCo version.** On 3.8.1 the cylinder gives 5
+  contacts per pad, one of which wanders, and holds only 0.7 to 4.3 `a`. Square
+  pads and spheres give the same numbers on 3.8.1 and 4.2.0.
+
+### Checking it on a real gripper
+
+No friction coefficient or force sensor is needed. With the gripper closing at a
+fixed force, find the heaviest mass it holds at its centre (`m_max`). Then take
+a lighter mass `m` and move the grasp point away from its centre of mass until it
+swings. `m / m_max` is the first column above, and the distance divided by the
+pad half side is what the table predicts. For 8 mm pads at 0.25 that is about
+23 mm for a uniform pad and 43 mm according to MuJoCo's corner points. This has
+not been done yet.
+
 ## Use
 
 ```python
@@ -80,7 +126,8 @@ rig.breakaway(model, beta=3.14159 / 2, length=0.03)  # about 0.81
 ```
 pip install -e . pytest
 pytest                      # reference checks and the main claims
-python experiments/run.py   # every number above, about 5 minutes
+python experiments/run.py   # flat-floor numbers, about 5 minutes
+python experiments/pinch.py # pinch numbers, about 20 seconds
 ```
 
 ## Limits
@@ -90,8 +137,10 @@ python experiments/run.py   # every number above, about 5 minutes
   points. A rounded (Hertz) contact holds *less* torque than a uniform one.
   `limit.capacity` takes any weighted points, so other pressures can be used.
 - Simulation only. No real friction measurements.
-- A flat floor, a resting body, the centre of mass in the contact plane. No
-  gripper pinch and no load transfer yet.
+- Flat floor and pinch only, with pads that cannot tilt. The pinch is static:
+  no arm motion, no rubber deformation.
+- The pinch uses light pads (20 g); at grips much above 10 N the default contacts
+  become so soft that the grasp fails, which was not studied.
 - The layouts assume equal loads on the spheres.
 
 ## Related
@@ -100,4 +149,5 @@ The limit surface is classical (Goyal, Ruina and Papadopoulos 1991; Howe and
 Cutkosky 1996). Drake's hydroelastic contact integrates friction over a patch
 instead of using rim points. MuJoCo's documentation describes torsional friction
 as a model of patch size. I did not find a published measurement of the error of
-MuJoCo's multi-point patches, which is what this adds.
+MuJoCo's multi-point patches, which is what this adds. Contact creep and
+the use of `impratio` and `noslip_iterations` against it are well known.
