@@ -24,6 +24,7 @@ This repo has:
 - the twist torque held by [Menagerie grippers](#real-gripper-models-mujoco-menagerie) (`gripper.py`),
 - a check against [real pushes of a flat block](#against-real-pushes) (`push.py`),
 - [whole real pushes replayed](#replaying-whole-pushes-in-mujoco-too) in MuJoCo (`replay.py`).
+- whether the error [hurts a trained pushing policy](#does-it-matter-for-a-trained-policy) (`pushing.py`).
 
 On real robot data, a flat block behaved neither like its corner points (where
 MuJoCo puts its contacts) nor quite like even pressure, but in between.
@@ -44,6 +45,9 @@ MuJoCo puts its contacts) nor quite like even pressure, but in between.
 - **In a gripper**, how much twist a grip holds depends on where the model puts
   its contact points, so look at `data.contact`
   ([11 Menagerie grippers](#real-gripper-models-mujoco-menagerie)).
+- **If a feedback policy pushes the object**, this error may cost little; a
+  random contact radius in training covered every layout tried
+  ([policy test](#does-it-matter-for-a-trained-policy)).
 - **A held object that slowly turns or slides** below the friction limit is soft
   contact creep; `noslip_iterations` reduces it ([pinch](#in-a-gripper-how-far-off-centre-can-a-grasp-hold)).
 - **With the default pyramidal cone, friction also sets how hard the contact is**
@@ -445,6 +449,46 @@ put in the floor plane, so no load moves between supports while pushing.
 python experiments/replay.py  # about 15 minutes on 3 cores
 ```
 
+## Does it matter for a trained policy?
+
+For feedback pushing in this task, not much. A PPO policy that pushes a 10 cm
+square block to a goal pose was trained on one set of contact points and tested
+on others. Success means within 1 cm and 5 degrees after 10 s. Each entry is the
+mean of 3 training seeds (each seed in brackets), 500 episodes each, the same
+starts for every policy.
+
+| trained on | tested on corners | 25 % corners, 75 % even | even face |
+| --- | --- | --- | --- |
+| corners (MuJoCo's box) | 89 % (90, 87, 92) | 86 % (85, 84, 88) | 79 % (79, 75, 82) |
+| even face (16 points) | 63 % (70, 65, 53) | 81 % (85, 81, 76) | 84 % (88, 82, 80) |
+| 4 inset spheres | 58 % (65, 60, 49) | 78 % (85, 74, 76) | 83 % (85, 79, 85) |
+| random radius each episode | 85 % (86, 80, 87) | 87 % (89, 82, 88) | 84 % (88, 79, 85) |
+
+- **Trained on corners, tested on an even face:** 10 points below its own
+  simulator, but only 5 below a policy trained on the even face, and the seeds of
+  those two overlap. On the mix, which is closest to the one
+  [real block](#against-real-pushes) checked here, it loses 3 points.
+- **The other direction is worse.** A policy trained on an even face loses 21
+  points on corners. So "more realistic" contact points are not automatically
+  safer if your real object rests on its rim.
+- **A random contact radius** (4 points at 0.5 to 1 times the half side) stayed
+  between 84 and 87 % on all three. It gave up 4 points on corners.
+- **Without feedback it matters a lot.** The corner-trained policy's actions,
+  chosen on corners and replayed blind on an even face, succeed in 22 % of
+  episodes. Blind replay is fragile anyway: changing only the floor friction from
+  0.3 to 1.0 already takes it from 89 to 72 %, a change the feedback policy does
+  not notice (89 %).
+- Changing the floor friction coefficient hardly changes how the block moves
+  under a push ([test](tests/test_pushing.py)), so randomizing it does not stand
+  in for randomizing the contact points. Policies trained with a random
+  coefficient were not tested.
+
+This is one task, one block and one algorithm, in simulation only. The "even" and
+"mix" layouts are assumptions about real surfaces. The policy sees the exact pose
+with no noise or delay, which favours feedback. The box stand-in (4 small
+spheres) gives the same success rates as a real box geom for the corner-trained
+policies.
+
 ## How deep a contact sinks
 
 With the same `solref` and `solimp`, the two cones do not give the same normal
@@ -505,6 +549,9 @@ python experiments/feet.py  # feet numbers, about a minute
 python experiments/raised.py  # raised centre of mass, about 5 minutes
 python experiments/pinch.py # pinch numbers, about 20 seconds
 python experiments/sinking.py  # sinking depths, a few seconds
+pip install torch           # only for the policy test
+python experiments/policy.py train corners 0 corners-0.pt  # about 40 minutes, one core
+python experiments/policy.py eval corners-0.pt             # a few minutes
 ```
 
 ## Limits
@@ -532,4 +579,8 @@ instead of using rim points. MuJoCo's documentation describes torsional friction
 as a model of patch size. I did not find a published measurement of the error of
 MuJoCo's multi-point patches, or this use of slightly protruding feet, which
 is what this adds. Putting spheres under a robot's foot is common. Contact creep
-and the use of `impratio` and `noslip_iterations` against it are well known.
+and the use of `impratio` and `noslip_iterations` against it are well known. Unknown pressure under a
+pushed object is a known source of uncertainty (Zhou, Bagnell and Mason,
+arXiv 1705.10664, sample limit surfaces for it), and randomizing dynamics to
+train pushing policies is standard (Peng et al., arXiv 1710.06537). The test
+above asks what MuJoCo's choice of contact points does to such a policy.
