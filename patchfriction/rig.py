@@ -1,8 +1,8 @@
 """Breakaway rig: push a resting body with a mix of force and torque and find the
 load at which it starts to slide in MuJoCo.
 
-The load acts at the centre of mass, which is put in the contact plane, so
-pushing causes no load transfer and every contact keeps its share of the weight.
+The load acts at the centre of mass. By default that is put in the contact plane,
+so pushing causes no load transfer and every contact keeps its share of the weight.
 """
 
 import mujoco
@@ -16,7 +16,7 @@ XML = """
     <geom name="floor" type="plane" size="1 1 .1" friction="{mu} 0 0" condim="1"/>
     <body name="object" pos="0 0 {height}">
       <freejoint/>
-      <inertial pos="0 0 -{height}" mass="{mass}" diaginertia="{ixy} {ixy} {iz}"/>
+      <inertial pos="0 0 {com_z}" mass="{mass}" diaginertia="{ixy} {ixy} {iz}"/>
       {geoms}
     </body>
   </worldbody>
@@ -51,15 +51,18 @@ def footed(kind, radius, xy, gap, half_height=0.02, mu=0.5):
 
 
 def build(geoms, height=0.02, mu=0.5, mass=0.1, cone="pyramidal", impratio=1,
-          timestep=0.002, asset="", half=0.03):
+          timestep=0.002, asset="", half=0.03, com=0.0):
     """A free body made of ``geoms`` on a floor.
 
     It has the inertia of a solid block of half sides ``(half, half, height)``,
-    so set ``half`` to the half side or radius of the face.
+    so set ``half`` to the half side or radius of the face. ``com`` is the height
+    of the centre of mass above the floor: above zero, a horizontal load shifts
+    weight towards the side it pushes to.
     """
     xml = XML.format(geoms=geoms, height=height, mu=mu, mass=mass, cone=cone,
                      ixy=mass * (half**2 + height**2) / 3, iz=2 * mass * half**2 / 3,
-                     impratio=impratio, timestep=timestep, asset=asset)
+                     impratio=impratio, timestep=timestep, asset=asset,
+                     com_z=com - height)
     return mujoco.MjModel.from_xml_string(xml)
 
 
@@ -82,10 +85,11 @@ def rest_depth(model, data):
     return max(-data.contact[k].dist for k in range(data.ncon))
 
 
-def max_tilt(model, rest, push, arm, duration=3.0, stop=10.0):
-    """Largest tilt (degrees) under a sudden horizontal force along x.
+def max_tilt(model, rest, push, arm, duration=3.0, stop=10.0, heading=0.0):
+    """Largest tilt (degrees) under a sudden horizontal force.
 
-    ``push`` is the force in newtons, applied ``arm`` metres above the floor.
+    ``push`` is the force in newtons, applied ``arm`` metres above the floor, and
+    ``heading`` turns it away from the x axis.
     Stops early once the tilt passes ``stop`` degrees, taken as toppling over.
     """
     d = mujoco.MjData(model)
@@ -93,7 +97,9 @@ def max_tilt(model, rest, push, arm, duration=3.0, stop=10.0):
     body, top = 1, 0.0
     mujoco.mj_forward(model, d)
     for _ in range(round(duration / model.opt.timestep)):
-        d.xfrc_applied[body] = [push, 0, 0, 0, push * (arm - d.xipos[body][2]), 0]
+        c, s = np.cos(heading), np.sin(heading)
+        torque = push * (arm - d.xipos[body][2])
+        d.xfrc_applied[body] = [push * c, push * s, 0, -torque * s, torque * c, 0]
         mujoco.mj_step(model, d)
         upright = d.xmat[body][8]  # z component of the body's z axis
         top = max(top, np.degrees(np.arccos(min(1.0, upright))))
@@ -102,13 +108,14 @@ def max_tilt(model, rest, push, arm, duration=3.0, stop=10.0):
     return top
 
 
-def slides(model, rest, load, length, duration=1.0, threshold=0.02):
-    """True if the body keeps accelerating under ``load`` = (fx, fy, tau).
+def slides(model, rest, load, length, duration=1.0, threshold=0.02, speed=0.1):
+    """True if the body slides under ``load`` = (fx, fy, tau).
 
     Soft contacts creep under any load, at a constant speed. Sliding is taken to
     be a leftover force or torque / ``length``, over the second half, above
-    ``threshold`` * mu * m * g. A limit on the angular acceleration instead would
-    depend on the body's rotational inertia.
+    ``threshold`` * mu * m * g, or a mean speed (at distance ``length``) above
+    ``speed`` m/s. A limit on the angular acceleration instead would depend on
+    the body's rotational inertia.
     """
     d = mujoco.MjData(model)
     d.qpos[:], d.qvel[:], d.qacc_warmstart[:] = rest.qpos, rest.qvel, rest.qacc_warmstart
@@ -120,13 +127,17 @@ def slides(model, rest, load, length, duration=1.0, threshold=0.02):
     spin = model.body_inertia[body, 2] / (model.body_mass[body] * length)
     speeds = []
     for _ in range(2):
+        travelled = 0.0
         for _ in range(half):
             mujoco.mj_step(model, d)
-            if np.hypot(*d.qvel[:2]) + length * abs(d.qvel[5]) > 0.5:
+            rim = np.hypot(*d.qvel[:2]) + length * abs(d.qvel[5])
+            if rim > 0.5:
                 return True
+            travelled += rim
         speeds.append(np.array([d.qvel[0], d.qvel[1], spin * d.qvel[5]]))
     accel = np.linalg.norm(speeds[1] - speeds[0]) / (half * model.opt.timestep)
-    return accel > threshold * mu * g
+    # a body can also slide at a steady speed, for example on a catching edge
+    return accel > threshold * mu * g or travelled / half > speed
 
 
 def breakaway(model, beta, length, heading=0.0, tol=0.002, **kwargs):

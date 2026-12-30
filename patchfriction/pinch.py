@@ -91,8 +91,9 @@ def load(model, data, offset):
     data.xfrc_applied[obj] = [0, 0, -weight, 0, weight * (offset - x), 0]
 
 
-def slides(model, rest, offset, a, duration=1.0, threshold=0.02):
-    """True if the object keeps accelerating with its weight ``offset`` metres off.
+def slides(model, rest, offset, a, duration=1.0, threshold=0.02, speed=0.1):
+    """True if the object keeps accelerating, or slides faster than ``speed``, with
+    its weight ``offset`` metres off.
 
     That line stays fixed to the pads, so the torque on the object is updated as
     it moves.
@@ -107,16 +108,19 @@ def slides(model, rest, offset, a, duration=1.0, threshold=0.02):
     half = round(duration / model.opt.timestep / 2)
     speeds = []
     for _ in range(2):
+        travelled = 0.0
         for _ in range(half):
             load(model, d, offset)
             mujoco.mj_step(model, d)
             v = d.qvel[adr : adr + 6]
-            if np.hypot(v[0], v[2]) + a * abs(v[4]) > 0.5:
+            rim = np.hypot(v[0], v[2]) + a * abs(v[4])
+            if rim > 0.5:
                 return True
+            travelled += rim
         speeds.append(d.qvel[adr : adr + 6][[0, 2, 4]].copy())
     accel = (speeds[1] - speeds[0]) / (half * model.opt.timestep)
     # Force left over after friction; the spin part is a torque divided by a.
-    return np.linalg.norm(accel * scale) > threshold * full
+    return np.linalg.norm(accel * scale) > threshold * full or travelled / half > speed
 
 
 def max_offset(model, rest, a, tol=0.005, **kwargs):

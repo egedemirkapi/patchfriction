@@ -6,7 +6,7 @@ A flat face pressed on a flat floor resists sliding and twisting over its whole
 area. MuJoCo represents it by a few points on the rim (4 box corners, 3 points
 around a cylinder). Pushing comes out right. Twisting does not: **a square face
 holds 1.87 times the torque of a uniformly pressed square (elliptic cone; 1.71
-with the default pyramidal cone), a disc 1.53 times (1.36 pyramidal).**
+with the default pyramidal cone), a disc 1.53 times (1.33 pyramidal).**
 
 **A fix that leaves your geom alone:** add 4 small spheres that reach 0.2 mm
 below the face. Twist torque comes close to the uniform patch and the object
@@ -23,29 +23,36 @@ This repo has:
 
 Load held without sliding, divided by `mu * m * g` (times the half side or
 radius for torques). `beta` = 0 is a push, 90 a twist, 45 an equal mix.
-MuJoCo 4.2.0; 3.8.1 agrees within 0.02, except 0.03 for the elliptic cylinder
-at 45.
+MuJoCo 4.2.0; 3.8.1 agrees within 0.02, except 0.05 for the elliptic cylinder
+at 90.
 
 | face | beta | uniform patch | Coulomb at MuJoCo's points | MuJoCo pyramidal | MuJoCo elliptic |
 | --- | --- | --- | --- | --- | --- |
 | box | 0 | 1.000 | 1.000 | 1.021 | 1.021 |
 | box | 45 | 0.813 | 1.074 | 0.939 | 1.080 |
-| box | 90 | 0.765 | 1.414 | 1.307 | 1.434 |
+| box | 90 | 0.765 | 1.414 | 1.307 | 1.432 |
 | cylinder | 0 | 1.000 | 1.000 | 1.020 | 1.023 |
-| cylinder | 45 | 0.744 | 0.875 | 0.795 | 0.887 |
-| cylinder | 90 | 0.667 | 1.000 | 0.908 | 1.020 |
+| cylinder | 45 | 0.744 | 0.875 | 0.785 | 0.834 |
+| cylinder | 90 | 0.667 | 1.000 | 0.887 | 1.018 |
 
 So with elliptic cones MuJoCo does what Coulomb friction at its contact points
-predicts (within 4 %), and the error is mostly *where the points are*.
+predicts (within 5 %), and the error is mostly *where the points are*.
 
-- The box twist ratio is the same (1.87) from 20 g to 1 kg, mu 0.2 to 1.0 and
+- The box twist ratio stays at 1.86 to 1.87 from 20 g to 1 kg, mu 0.2 to 1.0 and
   half side 1 to 8 cm.
-- `condim=4` torsional friction only adds torque (1.97 instead of 1.43 with
+- `condim=4` torsional friction only adds torque (1.96 instead of 1.43 with
   coefficient 0.02), so it cannot correct this.
 - With the pyramidal cone a push at 45 degrees to the contact frame holds only
   0.73 of `mu m g`.
 - Time step 0.5 to 5 ms, `impratio=10`, a 0.5 to 3 s run and a sliding threshold
   of 0.005 to 0.04 move the box results by 3.5 % at most.
+- "Sliding" means a leftover force or torque, or a mean speed above 0.1 m/s. With
+  the centre of mass in the floor plane, the twist values of the box and of the
+  inset spheres move by at most 0.02 for limits from 0.01 to 0.5 m/s. The flat cylinder's mixed and twist values
+  are not: they move by up to 0.09 with the limit.
+- **Correction:** an earlier version counted a body that slid at a steady speed
+  below 0.5 m/s as held. That changes the flat cylinder rows (pyramidal twist was
+  0.908, elliptic mixed 0.887) and the raised feet below.
 - **Correction:** an earlier version gave 1.96 for a 1 cm half side. That came
   from the sliding test, which limited angular acceleration and so depended on
   the body's inertia. It now limits the leftover torque, and the test body has
@@ -75,19 +82,19 @@ does not topple the body, 1 being what a face supported to its edge takes.
 | shape | twist pyr / ell | mixed pyr / ell | tipping pyr / ell |
 | --- | --- | --- | --- |
 | uniform patch (target) | 0.765 | 0.813 | 1 |
-| flat geom | 1.307 / 1.434 | 0.939 / 1.080 | 1.00 / 1.00 |
-| 4 inset spheres alone | 0.744 / 0.824 | 0.717 / 0.826 | 0.57 / 0.57 |
-| **flat geom on 0.2 mm feet** | 0.744 / 0.824 | 0.723 / 0.828 | 0.96 / 0.98 |
-| flat geom on 0.5 mm feet | 0.744 / 0.824 | 0.717 / 0.822 | 0.90 / 0.93 |
+| flat geom | 1.307 / 1.432 | 0.939 / 1.080 | 1.00 / 1.00 |
+| 4 inset spheres alone | 0.744 / 0.822 | 0.717 / 0.826 | 0.57 / 0.57 |
+| **flat geom on 0.2 mm feet** | 0.744 / 0.822 | 0.717 / 0.828 | 0.96 / 0.98 |
+| flat geom on 0.5 mm feet | 0.744 / 0.822 | 0.717 / 0.822 | 0.90 / 0.93 |
 
-For a disc on 0.2 mm feet, twist is 0.697 / 0.721 (target 0.667, flat geom
-0.908 / 1.020) and mixed 0.650 / 0.762 (target 0.744): **with pyramidal cones
-the mixed load comes out 13 % low**, where the flat geom was 7 % high.
+For a disc on 0.2 mm feet, twist is 0.697 / 0.717 (target 0.667, flat geom
+0.887 / 1.018) and mixed 0.650 / 0.762 (target 0.744): **with pyramidal cones
+the mixed load comes out 13 % low**, where the flat geom was 6 % high.
 
 **How deep must the feet reach?** Deeper than they sink at rest. That depth
 depends on `solref`, not on mass: 27, 108 and 367 um for time constants of 0.01,
-0.02 (default) and 0.04 s. At the default, a 100 um gap still gives twist 0.803 /
-0.906 and 20 um gives 1.119 / 1.240; 200 um is enough. About twice the sinking
+0.02 (default) and 0.04 s. At the default, a 100 um gap still gives twist 0.773 /
+0.834 and 20 um gives 1.119 / 1.238; 200 um is enough. About twice the sinking
 depth works; `rig.rest_depth` reads it from a settled model.
 
 **Limits of the feet**
@@ -100,9 +107,9 @@ depth works; `rig.rest_depth` reads it from a settled model.
 - Not for gripper pads: under 2 to 5 N of grip, 20 g pads sink 0.8 to 1.5 mm, so
   the gap would have to be several times larger.
 - Small faces tip earlier: with `a` = 1 cm, 0.95 (elliptic) and 0.89
-  (pyramidal). Twist stays at 0.824 / 0.736.
-- Tested with a flat floor and pushes along one face axis, not diagonal ones.
-  The centre of mass is in the floor plane.
+  (pyramidal). Twist stays at 0.822 / 0.736.
+- The numbers above have the centre of mass in the floor plane. The next section
+  raises it.
 
 **What did not work:** keeping the corners and adding points near the centre.
 In theory it cuts the worst error to 13 % and keeps the support. In MuJoCo the
@@ -110,19 +117,48 @@ twist torque does not go down at all: as the corners start to slide, the soft fr
 up by microns and the sliding corners take the weight off the sticking centre
 points (their share falls from 50 % to under 5 %, see `tests/test_rig.py`).
 
+## Centre of mass above the floor
+
+Real objects have their centre of mass above the floor, so a horizontal load
+also moves weight towards the side it pushes to. The reference is then a rigid
+flat face on equal springs that can push but not pull (`limit.shifted`,
+`limit.capacity_raised`). Below: error of the load at which sliding starts, for a
+6 cm square face, over three push/twist mixes and three push directions from a
+face axis to the diagonal ([all rows](experiments/raised.md)).
+
+| mu | centre of mass | cone | flat geom | inset spheres | geom on 0.2 mm feet |
+| --- | --- | --- | --- | --- | --- |
+| 0.5 | 2 cm | elliptic | +14 to +61 % | +0 to +3 % | +1 to +3 % |
+| 0.5 | 2 cm | pyramidal | -11 to +38 % | -18 to -12 % | -18 to -12 % |
+| 1.0 | 2 cm | elliptic | +16 to +60 % | -10 to +1 % | -4 to +8 % |
+| 1.0 | 2 cm | pyramidal | -9 to +34 % | -22 to -14 % | -19 to -8 % |
+
+- **With elliptic cones the feet keep working**: within 5 % up to mu 0.5, within
+  10 % at mu 1.
+- **With pyramidal cones they hold up to 19 % too little**, mostly under loads
+  with a lot of twist. That is also so with the centre of mass on the floor
+  (up to 18 %).
+- **The feet do not stop a slide as a uniform face would.** A mostly-twisting body
+  rocks once it slides, the edge of the flat face catches, and it goes on at a
+  steady 0.15 to 0.3 m/s until the load is 1.3 to 1.4 times the reference
+  (elliptic; spheres alone run away at once). Sliding starts where it should.
+- Diagonal pushes tip a flat face at 1.41 (times the face-axis value), the feet
+  at 1.38 to 1.39, the spheres alone at 0.80. So the feet keep the diagonal
+  support too.
+
 ## In a gripper: how far off centre can a grasp hold?
 
 Two flat square pads (half side `a` = 8 mm) pinch an object whose weight acts to
 one side of the grasp. It stays only if pad friction can carry both the weight
 and its torque about the pinch axis. The largest offset held, in units of `a`,
 for different weights (as a share of `2 * mu * grip`). Held means the object does
-not speed up; the slow creep of soft contacts does not count as sliding.
+not speed up or move faster than 0.1 m/s; the slow creep of soft contacts does not count as sliding.
 
 | weight / (2 mu grip) | uniform pad | MuJoCo elliptic | MuJoCo pyramidal | 4 inset spheres, elliptic |
 | --- | --- | --- | --- | --- |
 | 0.1 | 7.60 | 14.25 | 10.19 | 8.22 |
 | 0.25 | 2.92 | 5.56 | 4.08 | 3.19 |
-| 0.5 | 1.24 | 2.49 | 2.02 | 1.40 |
+| 0.5 | 1.24 | 2.49 | 1.98 | 1.40 |
 
 **With elliptic cones MuJoCo holds 1.9 to 2.0 times the offset a uniformly
 pressed pad could (1.3 to 1.6 with pyramidal).** For round pads of radius `a` on
@@ -174,6 +210,7 @@ pip install -e . pytest
 pytest                      # reference checks and the main claims
 python experiments/run.py   # flat-floor numbers, about 5 minutes
 python experiments/feet.py  # feet numbers, about a minute
+python experiments/raised.py  # raised centre of mass, about 5 minutes
 python experiments/pinch.py # pinch numbers, about 20 seconds
 ```
 

@@ -86,3 +86,56 @@ def capacity(contact, beta, length, heading=0.0):
         if res.fun <= best:
             best, z = res.fun, res.x
     return best
+
+
+def shifted(contact, offset):
+    """``contact`` with its load moved so the centre of pressure is at ``offset``.
+
+    A rigid flat body on equal springs that can push but not pull: each weight
+    becomes w max(0, c0 + c . xy), with c0, c such that the weights sum to 1 and
+    centre on ``offset``. For a uniform square of half side a in full contact
+    that is w (1 + 3 x offset / a^2); beyond offset = a / 3 part of it lifts.
+    Returns None if ``offset`` is not inside the contact (the body would tip).
+    """
+    xy, w = contact
+    size = np.abs(xy).max()
+    phi = np.column_stack([np.ones(len(xy)), xy / size])
+    target = np.r_[1.0, np.asarray(offset, float) / size]
+
+    def energy(c):  # convex, and its gradient is the two balance equations
+        return 0.5 * w @ np.maximum(phi @ c, 0) ** 2 - target @ c
+
+    c = np.array([1.0, 0.0, 0.0])
+    for _ in range(100):
+        load = w * np.maximum(phi @ c, 0)
+        grad = phi.T @ load - target
+        if np.abs(grad).max() < 1e-10:
+            return xy, load / load.sum()
+        hess = (phi * (w * (phi @ c > 0))[:, None]).T @ phi
+        step = -np.linalg.solve(hess + 1e-12 * np.eye(3), grad)
+        t = 1.0
+        while energy(c + t * step) > energy(c) + 1e-4 * t * grad @ step and t > 1e-8:
+            t /= 2
+        c = c + t * step
+    return None
+
+
+def capacity_raised(contact, beta, length, lift, heading=0.0, tol=1e-4):
+    """``capacity`` when the load acts above the contact plane.
+
+    ``lift`` is mu times that height, in metres. A held load of s (units of mu N)
+    moves the centre of pressure by s cos(beta) lift along ``heading``, so s must
+    solve s = capacity(shifted contact). Returns None if the body tips before it
+    slides.
+    """
+    push = np.cos(beta) * lift * np.array([np.cos(heading), np.sin(heading)])
+    lo, hi = 0.0, 2.0
+    while hi - lo > tol:
+        mid = (lo + hi) / 2
+        loaded = shifted(contact, mid * push)
+        if loaded is None or capacity(loaded, beta, length, heading) < mid:
+            hi = mid
+        else:
+            lo = mid
+    # tipped, not slid, if the contact gives out just above the held load
+    return None if shifted(contact, hi * push) is None else lo
