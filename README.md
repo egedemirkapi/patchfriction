@@ -4,8 +4,8 @@ How much friction torque does a flat contact really hold in MuJoCo?
 
 A flat face pressed on a flat floor resists sliding and twisting over its whole
 area. MuJoCo represents it by a few points on the rim (4 box corners, 3 points
-around a cylinder). Pushing comes out right. Twisting does not: **a square face
-holds 1.87 times the torque of a uniformly pressed square (elliptic cone; 1.71
+around a cylinder). Pushing along x or y comes out right. Twisting does not:
+**a square face holds 1.87 times the torque of a uniformly pressed square (elliptic cone; 1.71
 with the default pyramidal cone), a disc 1.53 times (1.33 pyramidal).**
 
 **A fix that leaves your geom alone:** add 4 small spheres that reach 0.2 mm
@@ -24,6 +24,27 @@ This repo has:
 
 On real robot data, a flat block behaved neither like its corner points (where
 MuJoCo puts its contacts) nor quite like even pressure, but in between.
+
+## If you simulate flat contacts
+
+- **A flat object twisting on a flat floor** gets 1.3 to 1.9 times the friction
+  torque of an evenly pressed face ([results](#results)).
+- **To get close to an even face**, add feet and use `cone="elliptic"`: within
+  about 10 % for the resting square and disc measured here. With pyramidal
+  cones some loads hold 13 to 19 % too little. Not for gripper pads, or for
+  bodies pressed down hard
+  ([limits](#repair-keep-the-geom-add-feet)).
+- **An even face may not be what your real object does.** The one real block
+  checked here fell between even pressure and corner points. Points copying an
+  even face ended closer to it than corner points in whole-push replays, but
+  were not clearly closer instant by instant ([data](#against-real-pushes)).
+- **In a gripper**, how much twist a grip holds depends on where the model puts
+  its contact points, so look at `data.contact`
+  ([11 Menagerie grippers](#real-gripper-models-mujoco-menagerie)).
+- **A held object that slowly turns or slides** below the friction limit is soft
+  contact creep; `noslip_iterations` reduces it ([pinch](#in-a-gripper-how-far-off-centre-can-a-grasp-hold)).
+- **A pusher driven along a fixed path** can sink deep into the object with
+  elliptic cones; check the penetration ([replay](#replaying-whole-pushes-in-mujoco-too)).
 
 ## Results
 
@@ -72,6 +93,10 @@ the spheres touch, so friction acts where a pressed flat surface would have it.
 In Coulomb theory this cuts the worst error over all push/twist mixes from 85 %
 to 6 % (square) and from 50 % to 6 % (disc).
 When the body starts to tip, the face of the original geom catches it.
+
+The floor's friction matters too: between two geoms of equal priority MuJoCo
+takes the larger coefficient, so on a floor left at the default 1.0 this box has
+mu 1.0, not 0.5.
 
 ```xml
 <!-- 6 cm box, 4 cm tall, mu 0.5: feet reaching 0.2 mm below its bottom face -->
