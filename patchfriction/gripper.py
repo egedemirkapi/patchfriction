@@ -150,6 +150,34 @@ def _centres(model, data, gripper):
     )
 
 
+def _clear_start(gripper, model, jaw_qpos, axis):
+    """qpos with the jaws at jaw_qpos and the plate slid along axis off the pads.
+
+    A fixed jaw does not get out of the way, and a plate that starts inside it is
+    thrown out of the gripper.
+    """
+    plate = model.geom("plate").id
+    adr = model.jnt_qposadr[model.body("plate").jntadr[0]]
+    data = mujoco.MjData(model)
+    data.qpos[: len(jaw_qpos)] = jaw_qpos  # the plate's joint comes last
+    for _ in range(20):
+        mujoco.mj_forward(model, data)
+        left, right = (
+            min(
+                mujoco.mj_geomDistance(model, data, g, plate, 0.1, None)
+                for g in pad_geoms(model, side)
+            )
+            for side in (gripper.left, gripper.right)
+        )
+        if min(left, right) >= 0:
+            return data.qpos.copy()
+        if max(left, right) < 0:
+            break
+        # axis points from the left jaw to the right one
+        data.qpos[adr : adr + 3] += (1e-4 - left if left < 0 else right - 1e-4) * axis
+    raise RuntimeError("the open jaws overlap the plate")
+
+
 def approach(gripper: Gripper, menagerie, thickness):
     """Jaw pose at which the pads are one plate thickness apart.
 
@@ -216,7 +244,8 @@ def measure(
 
     The jaws squeeze with `force` per jaw, or with all the model has if that is
     less. tilt turns the plate about an axis in its own plane before the jaws
-    close, roll turns it about the pinch axis. The plate is free and settles.
+    close, roll turns it about the pinch axis. The plate is free: the jaws start
+    open, close on it over 1 s and hold for 2 s.
     """
     closed, opened, start, centre, axis = approach(gripper, menagerie, thickness)
     quat = _quat_from_z(axis, roll)
@@ -230,13 +259,15 @@ def measure(
     plate = model.body("plate").id
     plate_geom = model.geom("plate").id
     dof = model.body_dofadr[plate]
-    jaw_qpos = start.qpos.copy()
+    jaws_open = _settle(load(gripper, menagerie), opened, 1.5).qpos.copy()
+    start_qpos = _clear_start(gripper, model, jaws_open, axis)
 
     def grip(ctrl):
         data = mujoco.MjData(model)
-        data.qpos[: len(jaw_qpos)] = jaw_qpos  # the plate's joint comes last
-        data.ctrl[:] = ctrl
-        for _ in range(int(2.0 / model.opt.timestep)):
+        data.qpos[:] = start_qpos
+        closing = int(1.0 / model.opt.timestep)
+        for k in range(3 * closing):
+            data.ctrl[:] = opened + (ctrl - opened) * min(1.0, k / closing)
             mujoco.mj_step(model, data)
         total = 0.0
         wrench = np.zeros(6)
@@ -298,6 +329,10 @@ def measure(
     }
     theory = point_limit(points, normals, mu, mu_twist, pinch)
 
+    def blew_up(state):
+        # MuJoCo resets the state after this warning, which would look like rest.
+        return state.warning[mujoco.mjtWarning.mjWARN_BADQACC].number > 0
+
     def spins(torque):
         state = copy.copy(data)
         steps = int(seconds / model.opt.timestep)
@@ -306,7 +341,7 @@ def measure(
             axis_now = state.xmat[plate].reshape(3, 3)[:, 2]
             state.xfrc_applied[plate, 3:] = torque * axis_now
             mujoco.mj_step(model, state)
-            if np.linalg.norm(state.qvel[dof + 3 : dof + 6]) > 20 * SPIN:
+            if blew_up(state) or np.linalg.norm(state.qvel[dof + 3 : dof + 6]) > 20 * SPIN:
                 return True
             if k >= 3 * steps // 4:
                 speed.append(np.linalg.norm(state.qvel[dof + 3 : dof + 6]))
@@ -329,6 +364,8 @@ def measure(
         axis_now = state.xmat[plate].reshape(3, 3)[:, 2]
         state.xfrc_applied[plate, 3:] = 0.99 * torque * axis_now
         mujoco.mj_step(model, state)
+        if blew_up(state):
+            break
         if k >= steps // 2:
             total = 0.0
             for i in range(state.ncon):
@@ -337,6 +374,9 @@ def measure(
                     mujoco.mj_contactForce(model, state, i, wrench)
                     total += con.friction[0] * wrench[0]
             loaded.append(total)
+
+    if blew_up(state) or not sum(loaded):
+        raise RuntimeError("the plate is lost just below the breakaway torque")
 
     return Grasp(
         radius=torque / friction,

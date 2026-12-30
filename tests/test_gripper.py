@@ -71,3 +71,37 @@ def test_jaw_force_rises_under_twist_and_explains_the_radius(folder):
     assert grasp.load > 1.4
     assert grasp.radius > 1.4 * np.sqrt(2) * A
     assert grasp.radius / grasp.load == pytest.approx(np.sqrt(2) * A, rel=0.05)
+
+
+# One jaw is fixed and its pad is thick, as on the SO arms: the middle between
+# the two pads' centres is then inside the fixed pad.
+FIXED = f"""
+<mujoco>
+  <option cone="elliptic" impratio="10" integrator="implicitfast"/>
+  <worldbody>
+    <body name="left" pos="-0.02 0 0">
+      <geom name="left_pad" type="box" size="0.015 {A} {A}" mass="0.05"/>
+    </body>
+    <body name="right" pos="0.02 0 0">
+      <joint name="right" type="slide" axis="-1 0 0" range="0 0.024"/>
+      <geom name="right_pad" type="box" size="0.002 {A} {A}" mass="0.05"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="grip" joint="right" kp="10000" kv="100" ctrlrange="0 0.024"/>
+  </actuator>
+</mujoco>
+"""
+
+
+@pytest.mark.parametrize("tilt", [0, 20])
+def test_fixed_jaw_does_not_start_inside_the_plate(tmp_path, tilt):
+    """tilt turns both pads away from the direction the jaw moves in."""
+    xml = FIXED.replace('type="box"', f'type="box" euler="0 0 {tilt}"')
+    (tmp_path / "toy.xml").write_text(xml)
+    grasp = measure(TOY, tmp_path, force=4.0)
+    assert grasp.contacts == 8
+    assert grasp.force == pytest.approx(4, rel=0.03)
+    assert grasp.radius / grasp.load == pytest.approx(grasp.point_radius, rel=0.05)
+    if not tilt:  # tilted, the faces overlap off centre and load the corners unevenly
+        assert grasp.point_radius == pytest.approx(np.sqrt(2) * A, rel=0.02)

@@ -194,10 +194,10 @@ not been done yet.
 
 ## Real gripper models (MuJoCo Menagerie)
 
-How much twist can the grippers people simulate with hold? Each gripper closes on
-a free flat plate (8 mm thick) with its own actuator, contact and solver
-settings, at 10 N per jaw or all it has. A torque about the pinch axis is raised
-until the plate spins. **Radius under load** is that torque divided by the sum of
+How much twist can the grippers people simulate with hold? Each gripper starts
+open and closes on a free flat plate (50 x 50 x 8 mm, 20 mm thick for the VX300s)
+with its own actuator, contact and solver settings, at 10 N per jaw or all it
+has. A torque about the pinch axis is raised until the plate spins. **Radius under load** is that torque divided by the sum of
 `mu * normal force` at 99 % of it, so differences in friction coefficient and
 grip force are taken out. What is left is where the contact points are, plus
 MuJoCo's torsional friction in models with `condim` 4 or 6. A uniformly pressed
@@ -208,12 +208,11 @@ MuJoCo 4.2.0, Menagerie `22a770d`, spin limit 2 rad/s:
 | gripper (cone) | N per jaw | radius under load, mm | Coulomb at the contact points, mm | jaw force rise | radius on 3.8.1, mm |
 | --- | --- | --- | --- | --- | --- |
 | Robotiq 2F-85 v4 (elliptic) | 9.9 | 14.6 | 14.6 | 1.03 | 14.6 |
-| Robotiq 2F-85 (elliptic) | 9.9 | 11.1 | 11.0 | 1.05 | 11.1 |
+| Robotiq 2F-85 (elliptic) | 9.9 | 11.1 | 11.0 | 1.04 | 11.1 |
 | Trossen WXAI (elliptic) | 1.0 | 10.8 | 10.7 | 1.06 | 10.8 |
-| Franka Panda (pyramidal) | 0.2 | 8.6 | 8.2 | 1.01 | 7.2 |
+| Franka Panda (pyramidal) | 0.2 | 8.6 | 8.2 | 1.01 | 8.6 |
 | SO-101 (elliptic) | 10.0 | 6.2 | 6.0 | 1.46 | 6.2 |
-| Low-cost arm (elliptic) | 10.2 | 5.2 | 5.2 | 1.36 | 5.2 |
-| xArm7 gripper (pyramidal) | 10.1 | 12.1 | 17.5 | 1.31 | 11.3 |
+| Low-cost arm (elliptic) | 9.9 | 5.2 | 5.2 | 1.37 | 5.2 |
 | AgileX Piper (elliptic) | 0.1 | 23.9 | 21.0 | 1.00 | 24.9 |
 | ARX L5 (elliptic) | 0.1 | 24.5 | 20.1 | 1.00 | 25.0 |
 
@@ -223,8 +222,8 @@ MuJoCo 4.2.0, Menagerie `22a770d`, spin limit 2 rad/s:
 - **With elliptic cones the contact points explain it**: on 2F-85, 2F-85 v4,
   WXAI, SO-101 and the low-cost arm the radius is within 0.2 mm of Coulomb
   friction at MuJoCo's contact points. Piper and ARX L5, measured at 0.1 N, are
-  14 to 22 % above it; I have not traced why.
-- **Jaw force can rise under twist** (SO-101, xArm7, low-cost arm). The radius
+  14 to 22 % above it on this plate (more on wider ones); I have not traced why.
+- **Jaw force can rise under twist** (SO-101, low-cost arm). The radius
   above divides by the force at 99 % of breakaway. Divided by the force at rest
   it looks larger, and then there is no sharp limit: the plate creeps, and the
   SO-101 torque at a spin limit of 1, 2 or 5 rad/s is 7.4, 9.1 or 13.8 mm times
@@ -232,15 +231,38 @@ MuJoCo 4.2.0, Menagerie `22a770d`, spin limit 2 rad/s:
 - **A full close command is a weak grip in several models** on an 8 mm plate:
   0.2 N per jaw (Panda), 0.1 N (Piper, ARX L5), 1 N (WXAI). These are position
   servos, so force grows with the distance left to close.
-- Changing one thing at a time (5 N, plate rolled, thicker plate, 2 degrees of
-  tilt) keeps the radius within 0.6 mm except xArm7 (12.1 to 14.1), Piper (up to
-  25.6) and ARX L5 (up to 27.8).
+- On 4.2.0, changing one thing at a time (5 N, plate rolled, thicker plate,
+  2 degrees of tilt) keeps the radius within 0.6 mm except Piper (up to 25.6) and
+  ARX L5 (up to 27.8). On 3.8.1 the Panda also drops to 7.3 in one case, and the
+  tilted 2F-85 loses the plate just below breakaway.
+
+**The plate size matters for some**
+
+Radius under load, mm, on 4.2.0, with square plates of the same mass:
+
+| gripper | 50 mm | 80 mm | 120 mm |
+| --- | --- | --- | --- |
+| Robotiq 2F-85, 2F-85 v4, WXAI, SO-101, low-cost arm | as above | within 0.1 | within 0.1 |
+| Franka Panda | 8.6 | 8.7 | 9.0 |
+| AgileX Piper | 23.9 | 29.5 | 32.2 |
+| ARX L5 | 24.5 | 33.3 | 35.9 |
+| Trossen VX300s | 14.8 | 31.5 | 35.9 |
+| xArm7 gripper | 9.2 | 51.5 | 9.4 |
+| SO-ARM100 | 0.3 | 2.6 | 2.7 |
+
+So the Piper, ARX L5 and VX300s numbers hold for the stated plate only. A wider
+plate reaches more of a long finger, but I have not checked that this is the
+whole reason.
 
 **Not measured reliably**
 
-- Trossen VX300s: the result moves from 11 to 23 mm with the spin limit.
-- SO-ARM100: on 4.2.0 the plate keeps turning at 0.4 rad/s with no torque
-  applied; on 3.8.1 it gives 0.4 to 2.1 mm. I have not found the cause.
+- xArm7: 9 to 51 mm depending on the plate, against 17 mm from Coulomb friction
+  at its contact points. An earlier version of this table gave 12.1 mm.
+- SO-ARM100: the pads are stair-stepped, and on an 8 mm flat plate only the tip
+  pad of each jaw touches, in a line 8 mm wide at 25 mm from the middle of the
+  jaws. On the 50 mm plate that is its very edge. The wider plates give 2.6 to
+  2.7 mm (4.3 to 4.6 on 3.8.1); Coulomb at those contacts gives 4.1 on 4.2.0.
+- Trossen VX300s: the result also moves from 11 to 24 mm with the spin limit.
 - Only the pads collide with the plate. On the low-cost arm another part of the
   static finger would also overlap it, so the full model may differ.
 - Simulation only, flat plate only. Nothing here says which model is closest to
@@ -250,7 +272,13 @@ MuJoCo 4.2.0, Menagerie `22a770d`, spin limit 2 rad/s:
 python experiments/menagerie.py path/to/mujoco_menagerie
 ```
 
-The full table with the other spin limits, for both releases, is in
+Correction: an earlier version put the plate where the jaws end up and closed
+them from there. A fixed jaw does not move out of the way, so on the SO-ARM100
+the plate started 4.8 mm inside a pad and was thrown out, which I reported as a
+plate that would not come to rest (4.2.0) or as 0.9 mm (3.8.1). The SO-101
+started 5 mm inside too; its number did not change.
+
+The full table with the other spin limits and plate widths, for both releases, is in
 [experiments/menagerie.md](experiments/menagerie.md). `gripper.py` needs MuJoCo
 3.3 or later. I did not find a published comparison of these models.
 

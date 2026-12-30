@@ -128,6 +128,24 @@ def variations(g, menagerie, thickness):
     return text + (f" (failed: {', '.join(failed)})" if failed else "")
 
 
+def plate_widths(menagerie):
+    """radius / rise at 2 rad/s on wider plates, which also weigh and turn the same 50 g."""
+    halves = (0.025, 0.04, 0.06)
+    print("\n| gripper | " + " | ".join(f"{2e3 * h:.0f} mm plate" for h in halves) + " |")
+    print("|" + " --- |" * (len(halves) + 1))
+    for g in GRIPPERS:
+        cells = []
+        for half in halves:
+            patch.PLATE_HALF = half
+            try:
+                r = patch.measure(g, menagerie, thickness=0.020 if "VX" in g.name else 0.008)
+                cells.append(f"{1e3 * r.radius / r.load:.1f}")
+            except RuntimeError:
+                cells.append("failed")
+        print(f"| {g.name} | " + " | ".join(cells) + " |", flush=True)
+    patch.PLATE_HALF = halves[0]
+
+
 def main():
     menagerie = sys.argv[1]
     commit = subprocess.run(
@@ -167,6 +185,7 @@ def main():
             f"| {', '.join(r.others) or '-'} |",
             flush=True,
         )
+    plate_widths(menagerie)
 
 
 if __name__ == "__main__":
