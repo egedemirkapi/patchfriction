@@ -18,7 +18,11 @@ This repo has:
 - a breakaway test that measures what MuJoCo actually holds (`rig.py`),
 - contact points that bring the error down (`layout.py`, `rig.footed`),
 - a two-pad pinch grasp that holds an object off centre (`pinch.py`),
-- the twist torque held by [Menagerie grippers](#real-gripper-models-mujoco-menagerie) (`gripper.py`).
+- the twist torque held by [Menagerie grippers](#real-gripper-models-mujoco-menagerie) (`gripper.py`),
+- a check against [real pushes of a flat block](#against-real-pushes) (`push.py`).
+
+On real robot data, a flat block behaved neither like its corner points (where
+MuJoCo puts its contacts) nor quite like even pressure, but in between.
 
 ## Results
 
@@ -307,6 +311,54 @@ The full table with the other spin limits and plate widths, for both releases, i
 [experiments/menagerie.md](experiments/menagerie.md). `gripper.py` needs MuJoCo
 3.3 or later. I did not find a published comparison of these models.
 
+## Against real pushes
+
+The sections above compare MuJoCo with a theory. This one uses measurements:
+the public robot logs of [Zhou, Paolini, Bagnell and Mason (ICRA 2016)](https://arxiv.org/abs/1602.06056).
+A 1.518 kg aluminium triangle was pushed by a point pusher on hardboard and
+plywood, 50 pushes per set, with the pusher force and the object pose recorded.
+It stood either flat on its face or on three screws at known places.
+
+Each push gives how the object moved and what force and moment moved it. A
+contact model predicts one from the other with no friction coefficient. The
+screws are the control, because statics fixes their loads. MuJoCo 4.2.0 puts the
+flat block on exactly its three corners, a third of the weight on each. The
+"3 corners" row is Coulomb friction at those points, not a MuJoCo run; above,
+MuJoCo with elliptic cones stays within 5 % of that for a box and a cylinder.
+MuJoCo 3.7.0 to 3.10.0 are worse still: the block gets only two contacts and
+creeps about 4 cm in 4 s with nothing pushing it (fixed in 4.0.0).
+
+Median error in degrees, **twist / wrench direction**:
+
+| model of the flat face | hardboard | plywood |
+| --- | --- | --- |
+| even pressure | 11.1 / 10.2 | 16.1 / 13.5 |
+| 3 corners (MuJoCo) | 15.4 / 30.4 | 12.3 / 22.7 |
+| 3 inset points copying even pressure | 14.8 / 11.0 | 16.1 / 15.6 |
+| even pressure with 25 % of the weight at the corners | **6.0 / 5.8** | **7.4 / 7.8** |
+
+For scale, the screws with their known loads score 5 to 11 (twist) and 7 to 20
+(wrench) over eight sets, and are the best model on twist in seven of them.
+
+- **The corner points are clearly off in the wrench:** mean error 17 degrees
+  (hardboard) and 9 (plywood) above even pressure.
+- **On twist it depends on the surface.** The corners are 3 degrees worse than
+  even pressure on hardboard and 3 degrees *better* on plywood.
+- **In between fits best.** The 25 % share is fitted (out of 0, 25, 50, 75 and
+  100 %), but each surface picks the same share, so it also predicts the other.
+- **So the inset points of this repo aim at the wrong target here:** they copy
+  even pressure, and do no better than it on this block.
+
+This is one block, one lab and 50 pushes per surface. The pushes are slow, so
+inertia is ignored. The real pressure under the face was not measured: "25 % at
+the corners" describes what fits, and other layouts could fit as well. The
+authors fitted limit surfaces to these logs; I did not find a comparison of
+corner contacts with even pressure on them.
+
+```
+python experiments/real_push.py  # downloads about 30 MB from the authors, 2 minutes
+```
+
 ## Use
 
 ```python
@@ -336,7 +388,8 @@ python experiments/pinch.py # pinch numbers, about 20 seconds
   one that is slightly hollow touches on its rim and behaves like MuJoCo's
   points. A rounded (Hertz) contact holds *less* torque than a uniform one.
   `limit.capacity` takes any weighted points, so other pressures can be used.
-- Simulation only. No real friction measurements.
+- One [real data set](#against-real-pushes) of one flat block. The other numbers
+  are simulation only.
 - Flat floor and pinch only, with pads that cannot tilt. The pinch is static:
   no arm motion, no rubber deformation.
 - The pinch uses light pads (20 g); at grips much above 10 N the default contacts
